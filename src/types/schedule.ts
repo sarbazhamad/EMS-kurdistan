@@ -95,4 +95,4 @@ export interface AppState {
   lastGeneratedAt: string | null;
 }
 
-export type ActiveTab = 'schedule' | 'teachers' | 'settings' | 'stats';
+export type ActiveTab = 'schedule' | 'teachers' | 'settings' | 'stats' | 'examBuilder';

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeftRight,
+  CalendarRange,
   CheckCircle2,
   Download,
   FileSpreadsheet,
@@ -50,6 +51,7 @@ interface ScheduleViewProps {
   onPrint: () => void;
   onOpenReset: () => void;
   onGoToTeachers: () => void;
+  onGoToExamBuilder: () => void;
 }
 
 interface ActivePicker {
@@ -78,6 +80,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   onPrint,
   onOpenReset,
   onGoToTeachers,
+  onGoToExamBuilder,
 }) => {
   const [activePicker, setActivePicker] = useState<ActivePicker | null>(null);
   const [pickerSearch, setPickerSearch] = useState('');
@@ -240,6 +243,15 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
           >
             <Download className="w-4 h-4 text-slate-500" />
             <span>CSV</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onGoToExamBuilder}
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#0F2447] bg-[#E5C16C]/25 hover:bg-[#E5C16C]/45 border border-[#C9A24B]/50 rounded-md transition-colors whitespace-nowrap shrink-0"
+          >
+            <CalendarRange className="w-4 h-4 text-[#9A742B]" />
+            <span>خشتەساز (تاقیکردنەوەکان)</span>
           </button>
 
           <PWAInstallButton />

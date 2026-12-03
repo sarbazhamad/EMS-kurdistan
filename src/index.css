@@ -2,8 +2,8 @@
 
 @layer base {
   :root {
-    --font-sans: 'Vazirmatn', 'Noto Naskh Arabic', system-ui, sans-serif;
-    --font-serif-formal: 'Noto Naskh Arabic', 'Vazirmatn', serif;
+    --font-sans: 'Vazirmatn', 'Noto Sans Arabic', system-ui, sans-serif;
+    --font-serif-formal: 'Noto Naskh Arabic', 'Noto Sans Arabic', 'Vazirmatn', serif;
   }
 
   html {
@@ -35,7 +35,6 @@
     padding: 0 !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
-    font-size: 11px !important;
   }
 
   .no-print {
@@ -54,6 +53,7 @@
     max-width: 100% !important;
     width: 100% !important;
     background: #ffffff !important;
+    font-size: 11px !important;
   }
 
   .print-table {
@@ -80,5 +80,34 @@
   .print-page-break {
     break-before: page !important;
     page-break-before: always !important;
+  }
+
+  /* Exam Schedule Builder: crisp single-page A4 sheet output */
+  .exam-sheet-preview-viewport {
+    overflow: visible !important;
+    height: auto !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  .exam-sheet-scale-frame {
+    transform: none !important;
+    width: 100% !important;
+    height: auto !important;
+    margin: 0 !important;
+  }
+
+  .exam-sheet-page {
+    width: 100% !important;
+    min-height: auto !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 }

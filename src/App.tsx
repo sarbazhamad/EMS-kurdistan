@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { ResetModal } from './components/ResetModal';
+import { ExamScheduleBuilderView } from './components/examBuilder/ExamScheduleBuilderView';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { ScheduleView } from './components/ScheduleView';
 import { SettingsView } from './components/SettingsView';
@@ -109,6 +110,7 @@ export default function App() {
   const [resetModalOpen, setResetModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [installBannerDismissed, setInstallBannerDismissed] = useState(false);
+  const examBuilderPrintRef = useRef<(() => void) | null>(null);
   const { isInstallable, isInstalled } = usePWAInstall();
 
   // Persist to LocalStorage automatically
@@ -460,23 +462,26 @@ export default function App() {
     { id: 'teachers', label: 'مامۆستایان' },
     { id: 'settings', label: 'هۆڵ و ڕۆژەکان' },
     { id: 'stats', label: 'ئامار و پشکنین' },
+    { id: 'examBuilder', label: 'دروستکردنی خشتەی تاقیکردنەوەکان' },
   ];
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F6F8FB] text-[#0F172A] print:bg-white">
-      {/* Dynamic @page orientation for A4 printing */}
-      <style>{`
-        @media print {
-          @page {
-            size: A4 ${state.printSettings.orientation};
-            margin: 10mm;
+      {/* Dynamic @page orientation for A4 printing (examBuilder renders its own @page rule) */}
+      {activeTab !== 'examBuilder' && (
+        <style>{`
+          @media print {
+            @page {
+              size: A4 ${state.printSettings.orientation};
+              margin: 10mm;
+            }
           }
-        }
-      `}</style>
+        `}</style>
+      )}
 
       {/* Strict 3-Zone Top Bar Contract (hidden when printing) */}
       <header className="no-print bg-[#0F2447] text-white border-b border-[#B48A3E]/40">
-        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-6">
           {/* Zone 1: Single-line brand wordmark */}
           <button
             type="button"
@@ -486,8 +491,8 @@ export default function App() {
             ڕێکخەری چاودێری تاقیکردنەوە
           </button>
 
-          {/* Zone 2: 4 clean single-line text nav links */}
-          <nav className="hidden md:flex items-center gap-7" aria-label="بەشەکانی بەرنامە">
+          {/* Zone 2: 5 clean single-line text nav links */}
+          <nav className="hidden lg:flex items-center gap-6" aria-label="بەشەکانی بەرنامە">
             {navItems.map((item) => {
               const active = activeTab === item.id;
               return (
@@ -507,21 +512,27 @@ export default function App() {
             })}
           </nav>
 
-          {/* Zone 3: 1 Primary CTA button */}
+          {/* Zone 3: 1 Contextual Primary CTA button */}
           <div className="shrink-0">
             <button
               type="button"
-              onClick={handleGenerate}
+              onClick={() => {
+                if (activeTab === 'examBuilder') {
+                  examBuilderPrintRef.current?.();
+                } else {
+                  handleGenerate();
+                }
+              }}
               className="px-4 py-2 text-xs sm:text-sm font-semibold text-[#0F2447] bg-[#E5C16C] hover:bg-[#DFB654] rounded-md transition-colors whitespace-nowrap shrink-0"
             >
-              دروستکردنی خشتە
+              {activeTab === 'examBuilder' ? 'چاپکردنی خشتە' : 'دروستکردنی خشتە'}
             </button>
           </div>
         </div>
 
-        {/* Mobile navigation row (non-sticky, hidden on md+) */}
+        {/* Mobile / tablet navigation row (non-sticky, hidden on lg+) */}
         <nav
-          className="md:hidden border-t border-white/10 px-4 flex items-center gap-5 overflow-x-auto"
+          className="lg:hidden border-t border-white/10 px-4 flex items-center gap-5 overflow-x-auto"
           aria-label="بەشەکانی مۆبایل"
         >
           {navItems.map((item) => {
@@ -545,7 +556,11 @@ export default function App() {
       </header>
 
       {/* Main Content Workspace */}
-      <main className="flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-6 py-6 print:p-0 print:max-w-none">
+      <main
+        className={`flex-1 w-full mx-auto px-4 sm:px-6 py-6 print:p-0 print:max-w-none ${
+          activeTab === 'examBuilder' ? 'max-w-[1440px]' : 'max-w-[1400px]'
+        }`}
+      >
         {isInstallable && !isInstalled && !installBannerDismissed && (
           <div className="no-print mb-5 bg-white border border-[#B48A3E]/60 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs sm:text-sm text-[#0F2447]">
@@ -592,6 +607,7 @@ export default function App() {
             onPrint={handlePrint}
             onOpenReset={() => setResetModalOpen(true)}
             onGoToTeachers={() => setActiveTab('teachers')}
+            onGoToExamBuilder={() => setActiveTab('examBuilder')}
           />
         )}
 
@@ -630,6 +646,14 @@ export default function App() {
 
         {activeTab === 'stats' && (
           <StatsView audit={audit} onExportStatsCsv={handleExportStatsCsv} />
+        )}
+
+        {activeTab === 'examBuilder' && (
+          <ExamScheduleBuilderView
+            onNotify={showToast}
+            printTriggerRef={examBuilderPrintRef}
+            invigilationDays={state.days}
+          />
         )}
       </main>
 
