@@ -70,6 +70,9 @@ export interface TranslationDictionary {
     pwa: {
       installed: string;
       installApp: string;
+      installShort: string;
+      oneClickInstall: string;
+      bannerReadyDesc: string;
       offlineHint: string;
       modalTitle: string;
       close: string;
@@ -82,6 +85,7 @@ export interface TranslationDictionary {
       desktopStep1: string;
       desktopStep2: string;
       desktopStep3: string;
+      firefoxHint: string;
       macSafariTitle: string;
       macSafariStep1: string;
       macSafariStep2: string;

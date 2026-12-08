@@ -59,6 +59,9 @@ const ckb: TranslationDictionary = {
     pwa: {
       installed: 'دامەزراوە لەسەر ئامێر',
       installApp: 'دابەزاندنی بەرنامە',
+      installShort: 'دابەزاندن',
+      oneClickInstall: 'دابەزاندن بە یەک کلیک',
+      bannerReadyDesc: 'ئامادەیە بۆ دابەزاندن لەسەر کۆمپیوتەر و مۆبایل و کارکردن بێ ئینتەرنێت.',
       offlineHint: 'کارکردن بێ ئینتەرنێت',
       modalTitle: 'دابەزاندنی بەرنامە لەسەر ئامێرەکەت',
       close: 'داخستن',
@@ -72,12 +75,14 @@ const ckb: TranslationDictionary = {
       desktopStep1: '١. لە لیستی وێبگەڕ (Chrome / Edge) لە سەرەوە، ئایکۆنی دامەزراندن هەڵبژێرە.',
       desktopStep2: '٢. یان لە مینیوی ⋮ بڕۆ بۆ: Install app / Add to Home screen.',
       desktopStep3: '٣. پاشان بەرنامەکە بەتەواوی بێ ئینتەرنێت کار دەکات و داتاکان پاشەکەوت دەبن.',
+      firefoxHint:
+        'ئەگەر Firefox بەکاردەهێنیت، بۆ دابەزاندنی ڕاستەوخۆ بە یەک کلیک لەسەر کۆمپیوتەر باشترە لە Chrome یان Edge بیکەیتەوە.',
       macSafariTitle: 'Safari (macOS):',
       macSafariStep1: '١. لە مینیوی سەرەوەی Safari بڕۆ بۆ File ← Add to Dock.',
       macSafariStep2: '٢. یان کرتە لە دوگمەی Share بکە و Add to Dock هەڵبژێرە.',
       iframeNotice:
         'تێبینی: ئەگەر لە ناو پەنجەرەی پیشانداندا بیت، بۆ دابەزاندنی ڕاستەوخۆ پێویستە ئەپەکە لە تابێکی سەربەخۆی وێبگەڕدا بکەیتەوە.',
-      openNewTab: 'کردنەوە لە تابێکی نوێدا',
+      openNewTab: 'کردنەوە و دابەزاندن لە تابێکی نوێدا',
       gotIt: 'تێگەیشتم',
       offlineBanner: 'دۆخی بێ ئینتەرنێت — هەموو گۆڕانکارییەکان لەسەر ئامێرەکەت پاشەکەوت دەکرێن',
     },
@@ -705,6 +710,9 @@ const badini: TranslationDictionary = {
     pwa: {
       installed: 'هاتییە دامەزراندن ل سەر ئامێری',
       installApp: 'دابەزاندنا بەرنامەی',
+      installShort: 'دابەزاندن',
+      oneClickInstall: 'دابەزاندن ب ئێک کلێک',
+      bannerReadyDesc: 'ئامادەیە بۆ دابەزاندن ل سەر کۆمپیوتەر و مۆبایل و کارکرن بێ ئینتەرنێت.',
       offlineHint: 'کارکرن بێ ئینتەرنێت',
       modalTitle: 'دابەزاندنا بەرنامەی ل سەر ئامێرێ تە',
       close: 'گرتن',
@@ -718,12 +726,14 @@ const badini: TranslationDictionary = {
       desktopStep1: '١. د لیستا وێبگەڕی دا (Chrome / Edge) ل سەری، ئایکۆنێ دامەزراندنێ هەلبژێرە.',
       desktopStep2: '٢. یان ژ مینیویا ⋮ هەرە بۆ: Install app / Add to Home screen.',
       desktopStep3: '٣. پاشی بەرنامە ب تەمامی بێ ئینتەرنێت کار دکەت و داتا دێ هێنە پاشکەفتکرن.',
+      firefoxHint:
+        'ئەگەر Firefox بکاردهینی، بۆ دابەزاندنا ئێکسەر ب ئێک کلێک ل سەر کۆمپیوتەری باشترە د Chrome یان Edge دا ڤەکەی.',
       macSafariTitle: 'Safari (macOS):',
       macSafariStep1: '١. د مینیویا سەری یا Safari دا هەرە بۆ File ← Add to Dock.',
       macSafariStep2: '٢. یان کلێک ل دوگما Share بکە و Add to Dock هەلبژێرە.',
       iframeNotice:
         'تێبینی: ئەگەر د ناڤ پەنجەرەیا نیشاندانێ دا بی، بۆ دابەزاندنا ئێکسەر پێدڤییە ئەپێ د تابەکا سەربەخۆ یا وێبگەڕی دا ڤەکەی.',
-      openNewTab: 'ڤەکرن د تابەکا نوودا',
+      openNewTab: 'ڤەکرن و دابەزاندن د تابەکا نوودا',
       gotIt: 'تێگەهشتم',
       offlineBanner: 'دۆخێ بێ ئینتەرنێت — هەمی گوهۆڕین ل سەر ئامێرێ تە دێ هێنە پاشکەفتکرن',
     },
@@ -1351,6 +1361,9 @@ const ar: TranslationDictionary = {
     pwa: {
       installed: 'مثبّت على الجهاز',
       installApp: 'تثبيت التطبيق',
+      installShort: 'تثبيت',
+      oneClickInstall: 'تثبيت بنقرة واحدة',
+      bannerReadyDesc: 'جاهز للتثبيت على الكمبيوتر والهاتف والعمل دون إنترنت.',
       offlineHint: 'العمل دون إنترنت',
       modalTitle: 'تثبيت التطبيق على جهازك',
       close: 'إغلاق',
@@ -1364,12 +1377,14 @@ const ar: TranslationDictionary = {
       desktopStep1: '١. من شريط المتصفح (Chrome / Edge) بالأعلى، اختر أيقونة التثبيت.',
       desktopStep2: '٢. أو من القائمة ⋮ انتقل إلى: تثبيت التطبيق / Install app.',
       desktopStep3: '٣. بعد ذلك يعمل التطبيق بالكامل دون إنترنت مع حفظ تلقائي للبيانات.',
+      firefoxHint:
+        'إذا كنت تستخدم Firefox على الكمبيوتر، افتح التطبيق في Chrome أو Edge للتثبيت المباشر بنقرة واحدة.',
       macSafariTitle: 'Safari (macOS):',
       macSafariStep1: '١. من القائمة العلوية في Safari اختر File ← Add to Dock.',
       macSafariStep2: '٢. أو اضغط على زر المشاركة (Share) واختر Add to Dock.',
       iframeNotice:
         'ملاحظة: إذا كنت تشاهد التطبيق داخل إطار معاينة، افتحه في تبويب مستقل بالمتصفح ليظهر خيار التثبيت المباشر.',
-      openNewTab: 'فتح في تبويب جديد',
+      openNewTab: 'فتح وتثبيت في تبويب جديد',
       gotIt: 'فهمت',
       offlineBanner: 'وضع عدم الاتصال — يتم حفظ جميع التغييرات تلقائياً على جهازك',
     },
@@ -1997,6 +2012,9 @@ const en: TranslationDictionary = {
     pwa: {
       installed: 'Installed on Device',
       installApp: 'Install App',
+      installShort: 'Install',
+      oneClickInstall: 'Install in 1 Click',
+      bannerReadyDesc: 'Ready to install on your computer or phone for offline access.',
       offlineHint: 'Works Offline',
       modalTitle: 'Install App on Your Device',
       close: 'Close',
@@ -2010,12 +2028,14 @@ const en: TranslationDictionary = {
       desktopStep1: '1. In the browser address bar (Chrome / Edge), click the Install icon.',
       desktopStep2: '2. Or open the ⋮ menu and choose: Install app / Add to Home screen.',
       desktopStep3: '3. The app will work completely offline with all data saved locally.',
+      firefoxHint:
+        'If using desktop Firefox, open this page in Chrome or Edge for instant 1-click desktop installation.',
       macSafariTitle: 'Safari (macOS):',
       macSafariStep1: '1. In the Safari menu bar, choose File → Add to Dock.',
       macSafariStep2: '2. Or click the Share button in the toolbar and choose Add to Dock.',
       iframeNotice:
         'Note: If you are viewing inside an embedded frame, open the app in a standalone browser tab to enable one-click installation.',
-      openNewTab: 'Open in New Tab',
+      openNewTab: 'Open & Install in New Tab',
       gotIt: 'Got it',
       offlineBanner: 'Offline Mode — All changes are saved locally on your device',
     },

@@ -50,6 +50,7 @@ export function usePWAInstall() {
   const [isInstalled, setIsInstalled] = useState<boolean>(() => detectStandaloneMode());
   const [isIOS, setIsIOS] = useState(false);
   const [isMacSafari, setIsMacSafari] = useState(false);
+  const [isFirefox, setIsFirefox] = useState(false);
   const [isInIframe, setIsInIframe] = useState(false);
 
   useEffect(() => {
@@ -67,6 +68,8 @@ export function usePWAInstall() {
       /safari/.test(ua) &&
       !/chrome|crios|fxios|edg|opr|brave/.test(ua);
     setIsMacSafari(isMacSafariBrowser);
+
+    setIsFirefox(/firefox|fxios/.test(ua));
 
     try {
       setIsInIframe(window.self !== window.top);
@@ -129,6 +132,7 @@ export function usePWAInstall() {
     isInstalled,
     isIOS,
     isMacSafari,
+    isFirefox,
     isInIframe,
     install,
   };

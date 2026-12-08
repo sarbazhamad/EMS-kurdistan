@@ -9,7 +9,7 @@ import { ExamFormsManager } from './components/ExamFormsManager';
 import { ExamScheduleBuilder } from './components/ExamScheduleBuilder';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ProctoringScheduler } from './components/ProctoringScheduler';
-import { PWAInstallButton } from './components/PWAInstallButton';
+import { PWAInstallBanner, PWAInstallButton } from './components/PWAInstallButton';
 import { WelcomeSplash } from './components/WelcomeSplash';
 import { useLanguage } from './contexts/LanguageContext';
 import { AppLanguage, LANGUAGE_OPTIONS } from './i18n/translations';
@@ -34,8 +34,8 @@ export default function App() {
       <header className="no-print sticky top-0 z-30 border-b border-slate-700/80 bg-gradient-to-l from-slate-900 via-[#0f1e38] to-indigo-950 text-white shadow-sm backdrop-blur-xs">
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 sm:gap-6 px-3 py-3 sm:px-6 lg:px-8">
           {/* Zone 1: Brand Title */}
-          <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0 min-w-0">
-            <div className="h-9 w-9 sm:h-10 sm:w-10 overflow-hidden rounded-xl shrink-0 drop-shadow-sm">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink">
+            <div className="h-8 w-8 sm:h-10 sm:w-10 overflow-hidden rounded-xl shrink-0 drop-shadow-sm">
               {!logoError ? (
                 <img
                   src="/app-icon.png"
@@ -50,7 +50,7 @@ export default function App() {
                 </div>
               )}
             </div>
-            <span className="font-naskh text-sm sm:text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0">
+            <span className="font-naskh text-xs sm:text-lg font-bold tracking-tight text-white truncate">
               {t.shell.brandTitle}
             </span>
           </div>
@@ -182,6 +182,7 @@ export default function App() {
         </div>
       </footer>
 
+      <PWAInstallBanner visible={!showSplash} />
       <OfflineIndicator />
     </div>
   );
