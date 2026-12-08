@@ -64,6 +64,8 @@ export function createInitialProctoringState(lang: AppLanguage = 'ckb'): Proctor
     proctorsPerHall,
     assignments,
     orientation: 'landscape',
+    paperSize: 'A4',
+    noRepeatInSameHall: true,
   };
 }
 

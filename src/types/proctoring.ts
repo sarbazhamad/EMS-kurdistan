@@ -45,9 +45,11 @@ export interface ProctoringState {
   proctorsPerHall: number;
   assignments: ProctoringAssignments;
   orientation: 'landscape' | 'portrait';
+  paperSize?: 'A4' | 'A3';
+  noRepeatInSameHall?: boolean;
 }
 
-export type ConflictType = 'double-booked' | 'absent-day' | 'over-limit';
+export type ConflictType = 'double-booked' | 'absent-day' | 'over-limit' | 'repeat-hall';
 
 export interface ScheduleConflict {
   dayId: string;

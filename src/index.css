@@ -89,3 +89,27 @@
     page-break-before: always;
   }
 }
+
+/* Clean Export Mode (used temporarily when rendering PNG / PDF) */
+.export-capture-mode {
+  box-shadow: none !important;
+  border-radius: 0 !important;
+}
+
+.export-capture-mode .no-print {
+  display: none !important;
+}
+
+.export-capture-mode .export-show-block {
+  display: block !important;
+}
+
+.export-capture-mode .export-overflow-visible {
+  overflow: visible !important;
+}
+
+.export-capture-mode th,
+.export-capture-mode td {
+  min-width: 0 !important;
+}
+

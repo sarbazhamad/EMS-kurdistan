@@ -168,8 +168,11 @@ export interface TranslationDictionary {
       regenerateSchedule: string;
       clearAssignments: string;
       printSchedule: string;
+      printSelectedDay: string;
       exportPng: string;
       exportingPng: string;
+      exportPdf: string;
+      exportingPdf: string;
       exportExcel: string;
       exportCsv: string;
       resetAll: string;
@@ -196,6 +199,13 @@ export interface TranslationDictionary {
       principalSignature: string;
       committeeSignature: string;
       notesLabel: string;
+      paperSizeLabel: string;
+      scopeLabel: string;
+      allDaysOption: string;
+      singleDayBadgePrefix: string;
+      fitOnePageBadge: string;
+      noRepeatInHallLabel: string;
+      repeatInHallSuffix: string;
     };
     teachersTab: {
       title: string;
@@ -269,6 +279,8 @@ export interface TranslationDictionary {
       clearedOk: string;
       pngOk: string;
       pngErr: string;
+      pdfOk: string;
+      pdfErr: string;
       excelOk: string;
       csvOk: string;
       resetOk: string;
@@ -282,12 +294,15 @@ export interface TranslationDictionary {
       absentConflict: string;
       doubleBookedConflict: string;
       overLimitConflict: string;
+      repeatHallConflict: string;
+      repeatHallWarning: string;
       fallbackTeacher: string;
     };
     exports: {
       csvFileName: string;
       excelFileName: string;
       pngFileName: string;
+      pdfFileName: string;
       csvHeaders: {
         day: string;
         date: string;
@@ -310,6 +325,8 @@ export interface TranslationDictionary {
       print: string;
       exportPng: string;
       exportingPng: string;
+      exportPdf: string;
+      exportingPdf: string;
       reset: string;
       resetConfirmTitle: string;
       resetConfirmBody: string;
@@ -415,6 +432,8 @@ export interface TranslationDictionary {
       presetApplied: string;
       pngOk: string;
       pngErr: string;
+      pdfOk: string;
+      pdfErr: string;
       resetOk: string;
       guidelinesApplied: string;
     };
@@ -443,6 +462,8 @@ export interface TranslationDictionary {
       printAllPages: string;
       exportPng: string;
       exportingPng: string;
+      exportPdf: string;
+      exportingPdf: string;
       resetForms: string;
       resetConfirmTitle: string;
       resetConfirmBody: string;
@@ -643,6 +664,8 @@ export interface TranslationDictionary {
       hall1Applied: string;
       pngOk: string;
       pngErr: string;
+      pdfOk: string;
+      pdfErr: string;
       resetOk: string;
     };
   };

@@ -1,3 +1,4 @@
+import { jsPDF } from 'jspdf';
 import { toPng } from 'html-to-image';
 import {
   AppLanguage,
@@ -289,18 +290,56 @@ async function getSafeFontEmbedCss(): Promise<string> {
   }
 }
 
-export async function exportElementAsPng(element: HTMLElement, filename: string) {
+async function waitForPaint(): Promise<void> {
+  await new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+  );
+}
+
+function loadImageDimensions(dataUrl: string): Promise<{ width: number; height: number }> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
+    img.onerror = (err) => reject(err);
+    img.src = dataUrl;
+  });
+}
+
+async function captureElementAsDataUrl(
+  element: HTMLElement,
+  fontEmbedCSS: string,
+  pixelRatio = 2.5
+): Promise<string> {
+  const hadClass = element.classList.contains('export-capture-mode');
+  if (!hadClass) {
+    element.classList.add('export-capture-mode');
+  }
+  try {
+    await waitForPaint();
+    return await toPng(element, {
+      quality: 1.0,
+      pixelRatio,
+      backgroundColor: '#ffffff',
+      cacheBust: true,
+      fontEmbedCSS,
+    });
+  } finally {
+    if (!hadClass) {
+      element.classList.remove('export-capture-mode');
+    }
+  }
+}
+
+export async function exportElementAsPng(
+  element: HTMLElement,
+  filename: string,
+  pixelRatio = 3
+) {
   if (document.fonts && document.fonts.ready) {
     await document.fonts.ready;
   }
   const fontEmbedCSS = await getSafeFontEmbedCss();
-  const dataUrl = await toPng(element, {
-    quality: 1.0,
-    pixelRatio: 3,
-    backgroundColor: '#ffffff',
-    cacheBust: true,
-    fontEmbedCSS,
-  });
+  const dataUrl = await captureElementAsDataUrl(element, fontEmbedCSS, pixelRatio);
   const link = document.createElement('a');
   link.download = filename;
   link.href = dataUrl;
@@ -308,3 +347,62 @@ export async function exportElementAsPng(element: HTMLElement, filename: string)
   link.click();
   document.body.removeChild(link);
 }
+
+export interface PdfExportOptions {
+  format?: 'a4' | 'a3';
+  orientation?: 'landscape' | 'portrait';
+  pixelRatio?: number;
+  marginMm?: number;
+}
+
+export async function exportElementAsPdf(
+  element: HTMLElement,
+  filename: string,
+  options?: PdfExportOptions
+) {
+  if (document.fonts && document.fonts.ready) {
+    await document.fonts.ready;
+  }
+  const fontEmbedCSS = await getSafeFontEmbedCss();
+  const format = options?.format ?? 'a4';
+  const orientation = options?.orientation ?? 'landscape';
+  const pixelRatio = options?.pixelRatio ?? (format === 'a3' ? 2.2 : 2.8);
+  const marginMm = options?.marginMm ?? 5;
+
+  const sheetNodes = element.classList.contains('print-only-sheet')
+    ? [element]
+    : Array.from(element.querySelectorAll<HTMLElement>('.print-only-sheet'));
+  const targets = sheetNodes.length > 0 ? sheetNodes : [element];
+
+  const doc = new jsPDF({
+    orientation,
+    unit: 'mm',
+    format,
+    compress: true,
+  });
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const availWidth = pageWidth - marginMm * 2;
+  const availHeight = pageHeight - marginMm * 2;
+
+  for (let i = 0; i < targets.length; i++) {
+    if (i > 0) {
+      doc.addPage(format, orientation);
+    }
+    const target = targets[i];
+    const dataUrl = await captureElementAsDataUrl(target, fontEmbedCSS, pixelRatio);
+    const { width: imgW, height: imgH } = await loadImageDimensions(dataUrl);
+
+    const scale = Math.min(availWidth / imgW, availHeight / imgH);
+    const drawW = imgW * scale;
+    const drawH = imgH * scale;
+    const x = (pageWidth - drawW) / 2;
+    const y = drawH >= availHeight * 0.88 ? (pageHeight - drawH) / 2 : marginMm;
+
+    doc.addImage(dataUrl, 'PNG', x, y, drawW, drawH, undefined, 'FAST');
+  }
+
+  doc.save(filename);
+}
+

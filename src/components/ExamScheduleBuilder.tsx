@@ -7,6 +7,7 @@ import {
   Copy,
   Download,
   Eye,
+  FileDown,
   FileJson,
   Image as ImageIcon,
   Layers,
@@ -46,6 +47,7 @@ import {
   TableStyleMode,
 } from '../types/examSchedule';
 import {
+  exportElementAsPdf,
   exportElementAsPng,
   formatKurdishDate,
   generateSequentialDates,
@@ -523,6 +525,7 @@ export const ExamScheduleBuilder: React.FC = () => {
   const [showReadyRules, setShowReadyRules] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [isExportingPng, setIsExportingPng] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [overflowWarning, setOverflowWarning] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [skipFriday, setSkipFriday] = useState(true);
@@ -737,6 +740,24 @@ export const ExamScheduleBuilder: React.FC = () => {
     }
   };
 
+  const handleDownloadPdf = async () => {
+    if (!sheetRef.current) return;
+    setIsExportingPdf(true);
+    try {
+      const pdfFilename = c.pngFilename.replace(/\.png$/i, '.pdf');
+      await exportElementAsPdf(sheetRef.current, pdfFilename, {
+        format: 'a4',
+        orientation: state.orientation,
+        marginMm: 6,
+      });
+      showToast(t.examSchedule.toasts.pdfOk);
+    } catch {
+      showToast(t.examSchedule.toasts.pdfErr);
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
   const handleExportJson = () => {
     const blob = new Blob([JSON.stringify(state, null, 2)], {
       type: 'application/json;charset=utf-8;',
@@ -901,6 +922,16 @@ export const ExamScheduleBuilder: React.FC = () => {
           >
             <Download className="h-4 w-4 text-amber-300" />
             <span>{isExportingPng ? t.examSchedule.actions.exportingPng : t.examSchedule.actions.exportPng}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDownloadPdf}
+            disabled={isExportingPdf}
+            className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-rose-700 transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
+          >
+            <FileDown className="h-4 w-4" />
+            <span>{isExportingPdf ? t.examSchedule.actions.exportingPdf : t.examSchedule.actions.exportPdf}</span>
           </button>
 
           <button

@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   Copy,
   Eye,
+  FileDown,
   FileJson,
   FileText,
   Image as ImageIcon,
@@ -71,7 +72,12 @@ import {
   SectorAbsenceRow,
 } from '../types/examForms';
 import { ProctoringState } from '../types/proctoring';
-import { exportElementAsPng, formatKurdishDate, getWeekday } from '../utils/exportHelpers';
+import {
+  exportElementAsPdf,
+  exportElementAsPng,
+  formatKurdishDate,
+  getWeekday,
+} from '../utils/exportHelpers';
 import { ExamFormSheet } from './ExamFormSheet';
 
 const STORAGE_KEY = 'zend_exam_forms_v2';
@@ -743,6 +749,7 @@ export const ExamFormsManager: React.FC = () => {
   const [showPrintBar, setShowPrintBar] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [isExportingPng, setIsExportingPng] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [proctoringSource, setProctoringSource] = useState<ProctoringState>(() =>
     loadSavedProctoringForForms(lang)
@@ -754,6 +761,7 @@ export const ExamFormsManager: React.FC = () => {
   const [hallGradeDrafts, setHallGradeDrafts] = useState<Record<string, string>>({});
 
   const sheetRef = useRef<HTMLDivElement | null>(null);
+  const pdfContainerRef = useRef<HTMLDivElement | null>(null);
   const jsonImportRef = useRef<HTMLInputElement | null>(null);
   const logoUploadRef = useRef<HTMLInputElement | null>(null);
 
@@ -950,6 +958,33 @@ export const ExamFormsManager: React.FC = () => {
       showToast(t.examForms.toasts.pngErr);
     } finally {
       setIsExportingPng(false);
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    const target = pdfContainerRef.current ?? sheetRef.current;
+    if (!target) return;
+    setIsExportingPdf(true);
+    try {
+      const isMultiAbsence = state.activeForm === 'absences' && state.absences.printAllPages;
+      const suffix =
+        state.activeForm === 'absences' && !isMultiAbsence && activeAbsencePage?.sectorOrHall
+          ? `-${localizeText(activeAbsencePage.sectorOrHall)}`
+          : '';
+      await exportElementAsPdf(
+        target,
+        `${activeMeta.shortTitle}${suffix}-${localizeText(state.header.schoolName)}.pdf`,
+        {
+          format: 'a4',
+          orientation: state.orientation,
+          marginMm: 6,
+        }
+      );
+      showToast(t.examForms.toasts.pdfOk);
+    } catch {
+      showToast(t.examForms.toasts.pdfErr);
+    } finally {
+      setIsExportingPdf(false);
     }
   };
 
@@ -2483,6 +2518,16 @@ export const ExamFormsManager: React.FC = () => {
               >
                 <ImageIcon className="h-3.5 w-3.5" />
                 {isExportingPng ? t.examForms.actions.exportingPng : t.examForms.actions.exportPng}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadPdf}
+                disabled={isExportingPdf}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-700 hover:text-white disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <FileDown className="h-3.5 w-3.5" />
+                {isExportingPdf ? t.examForms.actions.exportingPdf : t.examForms.actions.exportPdf}
               </button>
 
               <button
@@ -6002,7 +6047,7 @@ export const ExamFormsManager: React.FC = () => {
               mobileView === 'editor' ? 'hidden lg:block' : 'block'
             } overflow-x-auto pb-8`}
           >
-            <div className="min-w-fit">
+            <div ref={pdfContainerRef} className="min-w-fit">
               <ExamFormSheet state={state} proctoring={proctoringSource} sheetRef={sheetRef} />
             </div>
           </div>

@@ -1,12 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BarChart3,
   Building2,
   CalendarDays,
   CheckCircle2,
+  FileDown,
   FileSpreadsheet,
   FileText,
+  Image as ImageIcon,
   Pencil,
   Plus,
   Power,
@@ -26,6 +28,8 @@ import { createInitialProctoringState } from '../data/sampleData';
 import { ExamDay, ExamHall, ProctoringState, Teacher } from '../types/proctoring';
 import { analyzeSchedule, generateFairSchedule } from '../utils/proctoringAlgorithm';
 import {
+  exportElementAsPdf,
+  exportElementAsPng,
   exportProctoringCSV,
   exportProctoringExcel,
   formatKurdishDate,
@@ -45,7 +49,10 @@ export const ProctoringScheduler: React.FC = () => {
       if (saved) {
         const parsed = JSON.parse(saved) as ProctoringState;
         if (parsed && parsed.header && Array.isArray(parsed.teachers)) {
-          return parsed;
+          return {
+            ...parsed,
+            paperSize: parsed.paperSize === 'A3' ? 'A3' : 'A4',
+          };
         }
       }
     } catch {
@@ -55,6 +62,10 @@ export const ProctoringScheduler: React.FC = () => {
   });
 
   const [activeSubTab, setActiveSubTab] = useState<SubTab>('schedule');
+  const [selectedDayId, setSelectedDayId] = useState<string>('all');
+  const [isExportingPng, setIsExportingPng] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
   const [generationWarnings, setGenerationWarnings] = useState<string[]>([]);
   const [teacherSearch, setTeacherSearch] = useState('');
   const [singleTeacherName, setSingleTeacherName] = useState('');
@@ -146,6 +157,8 @@ export const ProctoringScheduler: React.FC = () => {
     setTimeout(() => setToastMsg(null), 2800);
   };
 
+  const noRepeatInSameHall = state.noRepeatInSameHall ?? true;
+
   const analysis = useMemo(
     () =>
       analyzeSchedule(
@@ -154,9 +167,18 @@ export const ProctoringScheduler: React.FC = () => {
         state.days,
         state.halls,
         state.proctorsPerHall,
-        lang
+        lang,
+        noRepeatInSameHall
       ),
-    [state.assignments, state.teachers, state.days, state.halls, state.proctorsPerHall, lang]
+    [
+      state.assignments,
+      state.teachers,
+      state.days,
+      state.halls,
+      state.proctorsPerHall,
+      lang,
+      noRepeatInSameHall,
+    ]
   );
 
   const conflictMap = useMemo(() => {
@@ -170,6 +192,26 @@ export const ProctoringScheduler: React.FC = () => {
     return map;
   }, [analysis.conflicts]);
 
+  const hallTeacherDays = useMemo(() => {
+    const map = new Map<string, Map<string, Set<string>>>();
+    state.halls.forEach((h) => map.set(h.id, new Map()));
+    state.days
+      .filter((d) => !d.isOff)
+      .forEach((day) => {
+        state.halls.forEach((hall) => {
+          const slots = state.assignments[day.id]?.[hall.id] ?? [];
+          const hMap = map.get(hall.id)!;
+          slots.forEach((tid) => {
+            if (!tid) return;
+            const set = hMap.get(tid) ?? new Set<string>();
+            set.add(day.id);
+            hMap.set(tid, set);
+          });
+        });
+      });
+    return map;
+  }, [state.assignments, state.days, state.halls]);
+
   const teacherMap = useMemo(
     () => new Map(state.teachers.map((item) => [item.id, item])),
     [state.teachers]
@@ -181,7 +223,8 @@ export const ProctoringScheduler: React.FC = () => {
       state.days,
       state.halls,
       state.proctorsPerHall,
-      lang
+      lang,
+      { noRepeatInSameHall }
     );
     setState((prev) => ({
       ...prev,
@@ -385,13 +428,122 @@ export const ProctoringScheduler: React.FC = () => {
     });
   };
 
+  const paperSize: 'A4' | 'A3' = state.paperSize === 'A3' ? 'A3' : 'A4';
+  const activeDays = useMemo(() => state.days.filter((d) => !d.isOff), [state.days]);
+  const selectedDayObj = useMemo(
+    () => (selectedDayId === 'all' ? null : activeDays.find((d) => d.id === selectedDayId) ?? null),
+    [selectedDayId, activeDays]
+  );
+  const daysToRender = useMemo(
+    () => (selectedDayObj ? [selectedDayObj] : activeDays),
+    [selectedDayObj, activeDays]
+  );
+
+  const isExporting = isExportingPng || isExportingPdf;
+  const hallCount = Math.max(1, state.halls.length);
+  const rowSlots = Math.max(1, daysToRender.length * state.proctorsPerHall);
+  const isA3 = paperSize === 'A3';
+  const targetWidthPx = isA3
+    ? state.orientation === 'landscape'
+      ? 1520
+      : 1080
+    : state.orientation === 'landscape'
+    ? 1080
+    : 780;
+  const targetHeightPx = isA3
+    ? state.orientation === 'landscape'
+      ? 1065
+      : 1515
+    : state.orientation === 'landscape'
+    ? 740
+    : 1075;
+
+  const compactFontSizePx =
+    daysToRender.length > 12 || hallCount > 11 || rowSlots > 28
+      ? isA3
+        ? 10
+        : 8.5
+      : daysToRender.length > 8 || hallCount > 7 || rowSlots > 18
+      ? isA3
+        ? 11
+        : 9.5
+      : isA3
+      ? 12.5
+      : 11;
+
+  const estRowHeight = state.proctorsPerHall * (compactFontSizePx * 1.45 + 4) + 14;
+  const estTotalHeight = 180 + daysToRender.length * estRowHeight;
+  const printZoom = Math.max(
+    0.54,
+    Math.min(1, Number((targetHeightPx / estTotalHeight).toFixed(3)))
+  );
+
+  const getExportSuffix = () => {
+    const sizeTag = paperSize;
+    if (!selectedDayObj) return `-${sizeTag}`;
+    const dayTitle = selectedDayObj.date
+      ? getWeekday(selectedDayObj.date, lang) || localizeText(selectedDayObj.title)
+      : localizeText(selectedDayObj.title);
+    return `-${dayTitle}-${sizeTag}`;
+  };
+
   const handlePrint = () => {
+    if (activeSubTab !== 'schedule') {
+      setActiveSubTab('schedule');
+      setTimeout(() => window.print(), 90);
+      return;
+    }
     window.print();
+  };
+
+  const handleDownloadPng = async () => {
+    if (activeSubTab !== 'schedule') {
+      setActiveSubTab('schedule');
+      await new Promise((r) => setTimeout(r, 90));
+    }
+    if (!sheetRef.current) return;
+    setIsExportingPng(true);
+    try {
+      const base = t.proctoring.exports.pngFileName.replace(/\.png$/i, '');
+      await exportElementAsPng(
+        sheetRef.current,
+        `${base}${getExportSuffix()}.png`,
+        isA3 ? 2.3 : 3
+      );
+      showToast(t.proctoring.toasts.pngOk);
+    } catch {
+      showToast(t.proctoring.toasts.pngErr);
+    } finally {
+      setIsExportingPng(false);
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    if (activeSubTab !== 'schedule') {
+      setActiveSubTab('schedule');
+      await new Promise((r) => setTimeout(r, 90));
+    }
+    if (!sheetRef.current) return;
+    setIsExportingPdf(true);
+    try {
+      const base = t.proctoring.exports.pdfFileName.replace(/\.pdf$/i, '');
+      await exportElementAsPdf(sheetRef.current, `${base}${getExportSuffix()}.pdf`, {
+        format: isA3 ? 'a3' : 'a4',
+        orientation: state.orientation,
+        marginMm: 5,
+      });
+      showToast(t.proctoring.toasts.pdfOk);
+    } catch {
+      showToast(t.proctoring.toasts.pdfErr);
+    } finally {
+      setIsExportingPdf(false);
+    }
   };
 
   const handleResetAll = () => {
     const fresh = createInitialProctoringState(lang);
     setState(fresh);
+    setSelectedDayId('all');
     setGenerationWarnings([]);
     setShowResetConfirm(false);
     showToast(t.proctoring.toasts.resetOk);
@@ -401,8 +553,28 @@ export const ProctoringScheduler: React.FC = () => {
     t.name.toLowerCase().includes(teacherSearch.trim().toLowerCase())
   );
 
-  // Build dynamic print orientation CSS
-  const printPageStyle = `@media print { @page { size: A4 ${state.orientation}; margin: 10mm; } }`;
+  // Build dynamic A4 / A3 single-page print orientation CSS
+  const printPageStyle = `
+    @media print {
+      @page { size: ${paperSize} ${state.orientation}; margin: 5mm; }
+      .proctoring-sheet-root {
+        width: 100% !important;
+        max-width: none !important;
+        padding: 8px 10px !important;
+        zoom: ${printZoom};
+      }
+      .proctoring-print-table {
+        table-layout: ${hallCount > 5 ? 'fixed' : 'auto'} !important;
+        font-size: ${compactFontSizePx}px !important;
+      }
+      .proctoring-print-table th,
+      .proctoring-print-table td {
+        min-width: 0 !important;
+        padding: ${daysToRender.length > 9 || hallCount > 8 ? '3px 4px' : '5px 6px'} !important;
+        word-break: break-word;
+      }
+    }
+  `;
 
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
@@ -472,7 +644,7 @@ export const ProctoringScheduler: React.FC = () => {
           <button
             type="button"
             onClick={() => handleGenerate(false)}
-            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-indigo-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-indigo-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <RefreshCw className="h-4 w-4 text-amber-300" />
             <span>{t.proctoring.actions.generateSchedule}</span>
@@ -481,7 +653,7 @@ export const ProctoringScheduler: React.FC = () => {
           <button
             type="button"
             onClick={() => handleGenerate(true)}
-            className="inline-flex items-center gap-2 rounded-lg border border-purple-300 bg-purple-50 px-3.5 py-2 text-xs sm:text-sm font-medium text-purple-900 hover:bg-purple-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-lg border border-purple-300 bg-purple-50 px-3 py-2 text-xs sm:text-sm font-medium text-purple-900 hover:bg-purple-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Shuffle className="h-4 w-4 text-purple-700" />
             <span>{t.proctoring.actions.regenerateSchedule}</span>
@@ -489,11 +661,37 @@ export const ProctoringScheduler: React.FC = () => {
 
           <button
             type="button"
+            onClick={handleDownloadPng}
+            disabled={isExporting}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs sm:text-sm font-semibold text-indigo-800 hover:bg-indigo-600 hover:text-white transition-colors disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <ImageIcon className="h-4 w-4" />
+            <span>{isExportingPng ? t.proctoring.actions.exportingPng : t.proctoring.actions.exportPng}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDownloadPdf}
+            disabled={isExporting}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs sm:text-sm font-semibold text-rose-800 hover:bg-rose-600 hover:text-white transition-colors disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <FileDown className="h-4 w-4" />
+            <span>
+              {isExportingPdf
+                ? t.proctoring.actions.exportingPdf
+                : `${t.proctoring.actions.exportPdf} (${paperSize})`}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={handlePrint}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Printer className="h-4 w-4 text-indigo-600" />
-            <span>{t.proctoring.actions.printSchedule}</span>
+            <span>
+              {t.proctoring.actions.printSchedule} ({paperSize})
+            </span>
           </button>
 
           <button
@@ -502,7 +700,7 @@ export const ProctoringScheduler: React.FC = () => {
               exportProctoringExcel(state, lang);
               showToast(t.proctoring.toasts.excelOk);
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             title={t.proctoring.actions.exportExcel}
           >
             <FileSpreadsheet className="h-4 w-4 text-emerald-700" />
@@ -515,7 +713,7 @@ export const ProctoringScheduler: React.FC = () => {
               exportProctoringCSV(state, lang);
               showToast(t.proctoring.toasts.csvOk);
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             title={t.proctoring.actions.exportCsv}
           >
             <FileText className="h-4 w-4 text-indigo-600" />
@@ -525,7 +723,7 @@ export const ProctoringScheduler: React.FC = () => {
           <button
             type="button"
             onClick={() => setShowResetConfirm(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs sm:text-sm font-medium text-rose-700 hover:bg-rose-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-2.5 py-2 text-xs sm:text-sm font-medium text-rose-700 hover:bg-rose-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             title={t.proctoring.actions.resetAll}
           >
             <RotateCcw className="h-4 w-4" />
@@ -545,55 +743,139 @@ export const ProctoringScheduler: React.FC = () => {
       {/* TAB 1: SCHEDULE GRID & PRINTABLE SHEET */}
       {activeSubTab === 'schedule' && (
         <div className="space-y-4">
-          {/* Quick Info & Orientation Strip (Hidden on Print) */}
-          <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs sm:text-sm text-slate-600">
-            <div className="flex flex-wrap items-center gap-3 tabular-nums">
-              <span>
-                {t.proctoring.quickStats.examDaysCount}:{' '}
-                <strong className="text-slate-900">
-                  {formatNum(state.days.filter((d) => !d.isOff).length)}
-                </strong>
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                {t.proctoring.quickStats.teachersCount}:{' '}
-                <strong className="text-slate-900">{formatNum(state.teachers.length)}</strong>
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                {t.proctoring.quickStats.balanceCount}:{' '}
-                <strong className="text-slate-900">
-                  {formatNum(analysis.minCount)} - {formatNum(analysis.maxCount)}
-                </strong>
-              </span>
+          {/* Quick Info, Paper Size (A4/A3), Orientation & Per-Day Filter Strip */}
+          <div className="no-print rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs sm:text-sm text-slate-600 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3 tabular-nums">
+                <span>
+                  {t.proctoring.quickStats.examDaysCount}:{' '}
+                  <strong className="text-slate-900">{formatNum(activeDays.length)}</strong>
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {t.proctoring.quickStats.teachersCount}:{' '}
+                  <strong className="text-slate-900">{formatNum(state.teachers.length)}</strong>
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {t.proctoring.quickStats.balanceCount}:{' '}
+                  <strong className="text-slate-900">
+                    {formatNum(analysis.minCount)} - {formatNum(analysis.maxCount)}
+                  </strong>
+                </span>
+                <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                  {t.proctoring.printSection.fitOnePageBadge} ({paperSize})
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                {/* No Repeat in Same Hall Toggle */}
+                <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 cursor-pointer hover:border-indigo-300">
+                  <input
+                    type="checkbox"
+                    checked={noRepeatInSameHall}
+                    onChange={(e) =>
+                      setState((prev) => ({ ...prev, noRepeatInSameHall: e.target.checked }))
+                    }
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600"
+                  />
+                  <span>{t.proctoring.printSection.noRepeatInHallLabel}</span>
+                </label>
+
+                {/* Paper Size A4 / A3 */}
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-medium text-slate-500">
+                    {t.proctoring.printSection.paperSizeLabel}
+                  </span>
+                  <div className="flex items-center rounded-lg bg-slate-100 p-0.5">
+                    {(['A4', 'A3'] as const).map((sz) => (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => setState((prev) => ({ ...prev, paperSize: sz }))}
+                        className={`rounded-md px-2.5 py-1 text-xs font-bold transition-colors cursor-pointer ${
+                          paperSize === sz
+                            ? 'bg-sky-700 text-white shadow-xs'
+                            : 'text-slate-600 hover:text-sky-900'
+                        }`}
+                      >
+                        {sz}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Orientation */}
+                <div className="flex items-center gap-1.5">
+                  <div className="flex items-center rounded-lg bg-slate-100 p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setState((prev) => ({ ...prev, orientation: 'landscape' }))}
+                      className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                        state.orientation === 'landscape'
+                          ? 'bg-indigo-600 text-white shadow-xs'
+                          : 'text-slate-600 hover:text-indigo-800'
+                      }`}
+                    >
+                      {t.common.landscape}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setState((prev) => ({ ...prev, orientation: 'portrait' }))}
+                      className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                        state.orientation === 'portrait'
+                          ? 'bg-indigo-600 text-white shadow-xs'
+                          : 'text-slate-600 hover:text-indigo-800'
+                      }`}
+                    >
+                      {t.common.portrait}
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-medium text-slate-500">A4:</span>
-              <div className="flex items-center rounded-lg bg-slate-100 p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setState((prev) => ({ ...prev, orientation: 'landscape' }))}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                    state.orientation === 'landscape'
-                      ? 'bg-indigo-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-indigo-800'
-                  }`}
-                >
-                  {t.common.landscape}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setState((prev) => ({ ...prev, orientation: 'portrait' }))}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                    state.orientation === 'portrait'
-                      ? 'bg-indigo-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-indigo-800'
-                  }`}
-                >
-                  {t.common.portrait}
-                </button>
-              </div>
+            {/* Per-Day Print & Export Selector */}
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
+              <span className="text-xs font-semibold text-slate-600 me-1">
+                {t.proctoring.printSection.scopeLabel}
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedDayId('all')}
+                className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                  !selectedDayObj
+                    ? 'border-indigo-600 bg-indigo-600 text-white shadow-xs'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50'
+                }`}
+              >
+                {t.proctoring.printSection.allDaysOption} ({formatNum(activeDays.length)})
+              </button>
+              {activeDays.map((day) => {
+                const dTitle = day.date
+                  ? getWeekday(day.date, lang) || localizeText(day.title)
+                  : localizeText(day.title);
+                const isSelected = selectedDayObj?.id === day.id;
+                return (
+                  <button
+                    key={day.id}
+                    type="button"
+                    onClick={() => setSelectedDayId(isSelected ? 'all' : day.id)}
+                    className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'border-amber-600 bg-amber-600 text-white shadow-xs'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-amber-400 hover:bg-amber-50'
+                    }`}
+                  >
+                    <span>{dTitle}</span>
+                    {day.date && (
+                      <span className={`ms-1 tabular-nums text-[10px] ${isSelected ? 'text-amber-100' : 'text-slate-400'}`}>
+                        ({formatKurdishDate(day.date, lang)})
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -668,30 +950,54 @@ export const ProctoringScheduler: React.FC = () => {
             </div>
           )}
 
-          {/* Printable Formal A4 Sheet */}
-          <div className="print-only-sheet overflow-hidden rounded-xl border border-slate-200 bg-white p-5 sm:p-8 shadow-sm">
+          {/* Printable Formal A4 / A3 Sheet */}
+          <div
+            ref={sheetRef}
+            dir={dir}
+            style={
+              isExporting
+                ? {
+                    width: `${targetWidthPx}px`,
+                    padding: '14px 18px',
+                  }
+                : undefined
+            }
+            className={`print-only-sheet proctoring-sheet-root overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm ${
+              isExporting ? '' : 'p-5 sm:p-8'
+            }`}
+          >
             {/* Official Header */}
-            <div className="border-b-2 border-[#0f1e38] pb-4 mb-5">
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-start">
-                <div className="space-y-1">
-                  <p className="text-sm font-semibold text-slate-700">
+            <div className={`border-b-2 border-[#0f1e38] ${isExporting ? 'pb-3 mb-3' : 'pb-4 mb-5 print:pb-2.5 print:mb-3'}`}>
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-start">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-semibold text-slate-700 print:text-xs">
                     {localizeText(state.header.directorate) || t.proctoring.printSection.directorateFallback}
                   </p>
-                  <h2 className="font-naskh text-xl sm:text-2xl font-bold text-[#0f1e38]">
+                  <h2 className="font-naskh text-xl sm:text-2xl font-bold text-[#0f1e38] print:text-lg">
                     {localizeText(state.header.schoolName) || t.proctoring.printSection.schoolFallback}
                   </h2>
                 </div>
 
                 <div className="text-center">
-                  <h1 className="font-naskh text-lg sm:text-xl font-bold text-[#0f1e38]">
+                  <h1 className="font-naskh text-lg sm:text-xl font-bold text-[#0f1e38] print:text-base">
                     {localizeText(state.header.examType)}
                   </h1>
-                  <p className="text-xs sm:text-sm font-medium text-amber-700 mt-1">
-                    {t.shell.nav.proctoring}
+                  <p className="text-xs sm:text-sm font-semibold text-amber-700 mt-0.5 print:text-xs">
+                    {selectedDayObj ? (
+                      <>
+                        {t.proctoring.printSection.singleDayBadgePrefix}{' '}
+                        {selectedDayObj.date
+                          ? getWeekday(selectedDayObj.date, lang) || localizeText(selectedDayObj.title)
+                          : localizeText(selectedDayObj.title)}{' '}
+                        {selectedDayObj.date ? `(${formatKurdishDate(selectedDayObj.date, lang)})` : ''}
+                      </>
+                    ) : (
+                      t.shell.nav.proctoring
+                    )}
                   </p>
                 </div>
 
-                <div className="text-center sm:text-end space-y-1 text-xs sm:text-sm text-slate-700">
+                <div className="text-center sm:text-end space-y-0.5 text-xs sm:text-sm text-slate-700 print:text-xs">
                   <p>
                     {t.proctoring.printSection.academicYearPrefix}{' '}
                     <strong className="text-slate-900 tabular-nums">
@@ -703,30 +1009,45 @@ export const ProctoringScheduler: React.FC = () => {
                     <strong className="text-slate-900 tabular-nums">
                       {formatNum(state.halls.length)}
                     </strong>
+                    <span className="ms-2 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
+                      {paperSize}
+                    </span>
                   </p>
                 </div>
               </div>
             </div>
 
             {/* Proctoring Matrix Table */}
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-xs sm:text-sm">
+            <div className="export-overflow-visible overflow-x-auto print:overflow-visible">
+              <table
+                className="proctoring-print-table w-full border-collapse text-xs sm:text-sm"
+                style={
+                  isExporting
+                    ? {
+                        tableLayout: hallCount > 5 ? 'fixed' : 'auto',
+                        fontSize: `${compactFontSizePx}px`,
+                      }
+                    : undefined
+                }
+              >
                 <thead>
                   <tr className="bg-[#0f1e38] text-white">
-                    <th className="border border-slate-300 px-3 py-2.5 text-center font-semibold whitespace-nowrap">
+                    <th className="border border-slate-300 px-2.5 py-2 text-center font-semibold whitespace-nowrap">
                       {t.proctoring.printSection.dayCol} &amp; {t.proctoring.printSection.dateCol}
                     </th>
-                    <th className="border border-slate-300 px-2.5 py-2.5 text-center font-semibold whitespace-nowrap">
+                    <th className="border border-slate-300 px-2 py-2 text-center font-semibold whitespace-nowrap">
                       {t.proctoring.printSection.timeCol}
                     </th>
                     {state.halls.map((hall) => (
                       <th
                         key={hall.id}
-                        className="border border-slate-300 px-3 py-2.5 text-center font-semibold min-w-[140px]"
+                        className={`border border-slate-300 px-2 py-2 text-center font-semibold ${
+                          isExporting ? 'min-w-0 break-words' : 'min-w-[140px] print:min-w-0'
+                        }`}
                       >
                         <div>{localizeText(hall.name)}</div>
                         {hall.grades && hall.grades.length > 0 && (
-                          <div className="mt-0.5 text-[10px] font-normal text-amber-200">
+                          <div className="mt-0.5 text-[10px] font-normal text-amber-200 leading-tight">
                             {hall.grades.join(' · ')}
                           </div>
                         )}
@@ -735,9 +1056,7 @@ export const ProctoringScheduler: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {state.days
-                    .filter((day) => !day.isOff)
-                    .map((day, dayIdx) => {
+                  {daysToRender.map((day, dayIdx) => {
                     const assignedTodayCounts = new Map<string, number>();
                     state.halls.forEach((h) => {
                       (state.assignments[day.id]?.[h.id] ?? []).forEach((tid) => {
@@ -747,35 +1066,59 @@ export const ProctoringScheduler: React.FC = () => {
                     const displayDayTitle = day.date
                       ? getWeekday(day.date, lang) || localizeText(day.title)
                       : localizeText(day.title);
+                    const isFocused = selectedDayObj?.id === day.id;
 
                     return (
                       <tr
                         key={day.id}
                         className={dayIdx % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'}
                       >
-                        <td className="border border-slate-300 px-3 py-2.5 text-center align-middle whitespace-nowrap">
+                        <td
+                          className={`border border-slate-300 text-center align-middle whitespace-nowrap ${
+                            isExporting ? 'px-2 py-1.5' : 'px-3 py-2.5 print:px-1.5 print:py-1'
+                          }`}
+                        >
                           <div className="font-bold text-slate-900">{displayDayTitle}</div>
                           {day.date && (
-                            <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
+                            <div className="text-[11px] text-slate-500 tabular-nums mt-0.5 print:text-[9.5px]">
                               {formatKurdishDate(day.date, lang)}
                             </div>
                           )}
                           {day.subjectNote && (
-                            <div className="text-[11px] text-amber-800 mt-0.5">
+                            <div className="text-[11px] text-amber-800 mt-0.5 print:text-[9.5px]">
                               {localizeText(day.subjectNote)}
                             </div>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => handleToggleDayOff(day.id)}
-                            className="no-print mt-1.5 inline-flex items-center gap-1 rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
-                          >
-                            <PowerOff className="h-2.5 w-2.5" />
-                            <span>{t.common.offDay}</span>
-                          </button>
+                          <div className="no-print mt-1.5 flex flex-wrap items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedDayId(isFocused ? 'all' : day.id)}
+                              title={t.proctoring.actions.printSelectedDay}
+                              className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-semibold cursor-pointer ${
+                                isFocused
+                                  ? 'border-amber-500 bg-amber-500 text-white'
+                                  : 'border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+                              }`}
+                            >
+                              <Printer className="h-2.5 w-2.5" />
+                              <span>{isFocused ? t.proctoring.printSection.allDaysOption : t.common.print}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleDayOff(day.id)}
+                              className="inline-flex items-center gap-1 rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                            >
+                              <PowerOff className="h-2.5 w-2.5" />
+                              <span>{t.common.offDay}</span>
+                            </button>
+                          </div>
                         </td>
 
-                        <td className="border border-slate-300 px-2.5 py-2.5 text-center align-middle text-xs text-slate-700 whitespace-nowrap tabular-nums">
+                        <td
+                          className={`border border-slate-300 text-center align-middle text-xs text-slate-700 whitespace-nowrap tabular-nums ${
+                            isExporting ? 'px-2 py-1.5' : 'px-2.5 py-2.5 print:px-1.5 print:py-1 print:text-[10px]'
+                          }`}
+                        >
                           {localizeText(day.session)}
                         </td>
 
@@ -784,9 +1127,11 @@ export const ProctoringScheduler: React.FC = () => {
                           return (
                             <td
                               key={hall.id}
-                              className="border border-slate-300 p-1.5 align-middle"
+                              className={`border border-slate-300 align-middle ${
+                                isExporting ? 'p-1' : 'p-1.5 print:p-0.5'
+                              }`}
                             >
-                              <div className="flex flex-col gap-1">
+                              <div className="flex flex-col gap-1 print:gap-0.5">
                                 {Array.from({ length: state.proctorsPerHall }).map((_, slotIdx) => {
                                   const selectedId = slots[slotIdx] ?? '';
                                   const selectedTeacher = teacherMap.get(selectedId);
@@ -835,10 +1180,20 @@ export const ProctoringScheduler: React.FC = () => {
                                               const todayCount = assignedTodayCounts.get(item.id) ?? 0;
                                               const isElsewhere =
                                                 todayCount > 0 && item.id !== selectedId;
+                                              const hallDays = hallTeacherDays.get(hall.id)?.get(item.id);
+                                              const isAlreadyInHall =
+                                                noRepeatInSameHall &&
+                                                item.id !== selectedId &&
+                                                Boolean(
+                                                  hallDays &&
+                                                    Array.from(hallDays).some((dId) => dId !== day.id)
+                                                );
                                               const suffix = isAbsent
                                                 ? ` ${t.proctoring.printSection.absentSuffix}`
                                                 : isElsewhere
                                                 ? ` (${t.proctoring.printSection.duplicateAlert})`
+                                                : isAlreadyInHall
+                                                ? ` (${t.proctoring.printSection.repeatInHallSuffix})`
                                                 : '';
                                               return (
                                                 <option key={item.id} value={item.id}>
@@ -851,11 +1206,11 @@ export const ProctoringScheduler: React.FC = () => {
                                         </div>
                                       </div>
 
-                                      {/* Clean Text for Print */}
+                                      {/* Clean Text for Print & PNG/PDF Export */}
                                       <div
-                                        className={`hidden print:block text-center text-xs py-0.5 font-medium ${
-                                          slotIdx > 0 ? 'border-t border-slate-200 pt-1' : ''
-                                        }`}
+                                        className={`export-show-block hidden print:block text-center font-medium leading-snug ${
+                                          isExporting ? 'py-0.5' : 'text-xs py-0.5 print:text-inherit print:py-0'
+                                        } ${slotIdx > 0 ? 'border-t border-slate-200 pt-0.5' : ''}`}
                                       >
                                         {selectedTeacher ? selectedTeacher.name : '—'}
                                       </div>
@@ -874,13 +1229,15 @@ export const ProctoringScheduler: React.FC = () => {
             </div>
 
             {/* Footer & Principal Signature */}
-            <div className="mt-5 flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4 border-t border-slate-200 pt-4 text-xs sm:text-sm">
+            <div className={`flex flex-col sm:flex-row items-start sm:items-end justify-between gap-3 border-t border-slate-200 text-xs sm:text-sm print:text-xs ${
+              isExporting ? 'mt-3 pt-2.5' : 'mt-5 pt-4 print:mt-3 print:pt-2'
+            }`}>
               <p className="text-slate-600 max-w-xl leading-relaxed">
                 {localizeText(state.header.footerNote)}
               </p>
-              <div className="text-center min-w-[200px] self-end">
+              <div className="text-center min-w-[180px] self-end">
                 <p className="font-semibold text-slate-800">{t.proctoring.printSection.principalSignature}</p>
-                <p className="mt-1 font-bold text-[#0f1e38] font-naskh text-base">
+                <p className="mt-1 font-bold text-[#0f1e38] font-naskh text-base print:text-sm">
                   {localizeText(state.header.principalName)}
                 </p>
               </div>
