@@ -36,6 +36,8 @@ import {
   generateSequentialDates,
   getWeekday,
 } from '../utils/exportHelpers';
+import { resolveFontStacks } from '../utils/fontRegistry';
+import { FontPickerControl } from './FontPickerControl';
 
 const STORAGE_KEY = 'zend_proctoring_scheduler_v2';
 
@@ -429,6 +431,10 @@ export const ProctoringScheduler: React.FC = () => {
   };
 
   const paperSize: 'A4' | 'A3' = state.paperSize === 'A3' ? 'A3' : 'A4';
+  const { bodyFont, headingFont } = useMemo(
+    () => resolveFontStacks(state.fontFamily, lang),
+    [state.fontFamily, lang]
+  );
   const activeDays = useMemo(() => state.days.filter((d) => !d.isOff), [state.days]);
   const selectedDayObj = useMemo(
     () => (selectedDayId === 'all' ? null : activeDays.find((d) => d.id === selectedDayId) ?? null),
@@ -835,6 +841,15 @@ export const ProctoringScheduler: React.FC = () => {
               </div>
             </div>
 
+            {/* Print & Export Font Selector */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+              <FontPickerControl
+                variant="compact"
+                value={state.fontFamily ?? 'vazirmatn'}
+                onChange={(fontFamily) => setState((prev) => ({ ...prev, fontFamily }))}
+              />
+            </div>
+
             {/* Per-Day Print & Export Selector */}
             <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
               <span className="text-xs font-semibold text-slate-600 me-1">
@@ -954,14 +969,15 @@ export const ProctoringScheduler: React.FC = () => {
           <div
             ref={sheetRef}
             dir={dir}
-            style={
-              isExporting
+            style={{
+              ...(isExporting
                 ? {
                     width: `${targetWidthPx}px`,
                     padding: '14px 18px',
                   }
-                : undefined
-            }
+                : {}),
+              fontFamily: bodyFont,
+            }}
             className={`print-only-sheet proctoring-sheet-root overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm ${
               isExporting ? '' : 'p-5 sm:p-8'
             }`}
@@ -973,13 +989,19 @@ export const ProctoringScheduler: React.FC = () => {
                   <p className="text-sm font-semibold text-slate-700 print:text-xs">
                     {localizeText(state.header.directorate) || t.proctoring.printSection.directorateFallback}
                   </p>
-                  <h2 className="font-naskh text-xl sm:text-2xl font-bold text-[#0f1e38] print:text-lg">
+                  <h2
+                    style={{ fontFamily: headingFont }}
+                    className="text-xl sm:text-2xl font-bold text-[#0f1e38] print:text-lg"
+                  >
                     {localizeText(state.header.schoolName) || t.proctoring.printSection.schoolFallback}
                   </h2>
                 </div>
 
                 <div className="text-center">
-                  <h1 className="font-naskh text-lg sm:text-xl font-bold text-[#0f1e38] print:text-base">
+                  <h1
+                    style={{ fontFamily: headingFont }}
+                    className="text-lg sm:text-xl font-bold text-[#0f1e38] print:text-base"
+                  >
                     {localizeText(state.header.examType)}
                   </h1>
                   <p className="text-xs sm:text-sm font-semibold text-amber-700 mt-0.5 print:text-xs">
@@ -1237,7 +1259,10 @@ export const ProctoringScheduler: React.FC = () => {
               </p>
               <div className="text-center min-w-[180px] self-end">
                 <p className="font-semibold text-slate-800">{t.proctoring.printSection.principalSignature}</p>
-                <p className="mt-1 font-bold text-[#0f1e38] font-naskh text-base print:text-sm">
+                <p
+                  style={{ fontFamily: headingFont }}
+                  className="mt-1 font-bold text-[#0f1e38] text-base print:text-sm"
+                >
                   {localizeText(state.header.principalName)}
                 </p>
               </div>

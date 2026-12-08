@@ -1,3 +1,5 @@
+import { SheetFontFamily } from '../utils/fontRegistry';
+
 export interface ProctoringHeader {
   directorate: string;
   schoolName: string;
@@ -47,6 +49,7 @@ export interface ProctoringState {
   orientation: 'landscape' | 'portrait';
   paperSize?: 'A4' | 'A3';
   noRepeatInSameHall?: boolean;
+  fontFamily?: SheetFontFamily;
 }
 
 export type ConflictType = 'double-booked' | 'absent-day' | 'over-limit' | 'repeat-hall';

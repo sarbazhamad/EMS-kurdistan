@@ -79,6 +79,7 @@ import {
   getWeekday,
 } from '../utils/exportHelpers';
 import { ExamFormSheet } from './ExamFormSheet';
+import { FontPickerControl } from './FontPickerControl';
 
 const STORAGE_KEY = 'zend_exam_forms_v2';
 
@@ -2681,6 +2682,14 @@ export const ExamFormsManager: React.FC = () => {
                 </label>
               </div>
 
+              <div className="border-t border-indigo-200/70 pt-2.5">
+                <FontPickerControl
+                  variant="compact"
+                  value={state.fontFamily ?? 'vazirmatn'}
+                  onChange={(fontFamily) => setState((prev) => ({ ...prev, fontFamily }))}
+                />
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-indigo-200/70 pt-2.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-bold text-indigo-950">{uiCopy.rowColColorsLabel}</span>
@@ -3305,6 +3314,13 @@ export const ExamFormsManager: React.FC = () => {
                       className="w-40 accent-purple-700"
                     />
                   </label>
+                  <div className="border-t border-slate-100 pt-3">
+                    <FontPickerControl
+                      variant="grid"
+                      value={state.fontFamily ?? 'vazirmatn'}
+                      onChange={(fontFamily) => setState((prev) => ({ ...prev, fontFamily }))}
+                    />
+                  </div>
                 </div>
               </div>
             )}
@@ -6045,8 +6061,15 @@ export const ExamFormsManager: React.FC = () => {
           <div
             className={`${
               mobileView === 'editor' ? 'hidden lg:block' : 'block'
-            } overflow-x-auto pb-8`}
+            } overflow-x-auto pb-8 space-y-3`}
           >
+            <div className="no-print rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-xs">
+              <FontPickerControl
+                variant="compact"
+                value={state.fontFamily ?? 'vazirmatn'}
+                onChange={(fontFamily) => setState((prev) => ({ ...prev, fontFamily }))}
+              />
+            </div>
             <div ref={pdfContainerRef} className="min-w-fit">
               <ExamFormSheet state={state} proctoring={proctoringSource} sheetRef={sheetRef} />
             </div>

@@ -16,6 +16,7 @@ import {
 } from '../types/examForms';
 import { ProctoringState } from '../types/proctoring';
 import { formatKurdishDate, getWeekday } from '../utils/exportHelpers';
+import { resolveFontStacks } from '../utils/fontRegistry';
 
 interface ExamFormSheetProps {
   state: ExamFormsState;
@@ -68,12 +69,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
   const extra = SHEET_EXTRA_COPY[lang];
   const formMeta = getExamFormMeta(lang);
 
-  const fontStack =
-    lang === 'en'
-      ? "'Vazirmatn', 'Inter', system-ui, sans-serif"
-      : "'Vazirmatn', 'Noto Sans Arabic', 'Noto Naskh Arabic', sans-serif";
-  const headingFont =
-    lang === 'en' ? "'Vazirmatn', system-ui, sans-serif" : "'Noto Naskh Arabic', 'Vazirmatn', serif";
+  const { bodyFont: fontStack, headingFont } = resolveFontStacks(state.fontFamily, lang);
 
   const basePalette = getPresetFormPalette(state.printTheme);
   const cs = state.colorSettings;

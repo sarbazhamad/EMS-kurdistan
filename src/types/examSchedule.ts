@@ -22,7 +22,9 @@ export type PageFrameStyle = 'none' | 'simple' | 'double' | 'ornate';
 
 export type TableStyleMode = 'classic' | 'rounded' | 'horizontal-lines';
 
-export type SheetFontFamily = 'vazirmatn' | 'naskh' | 'sans';
+import type { SheetFontFamily } from '../utils/fontRegistry';
+
+export type { SheetFontFamily };
 
 export type LogoPosition = 'right' | 'center' | 'both';
 

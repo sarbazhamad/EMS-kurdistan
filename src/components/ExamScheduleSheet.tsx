@@ -3,6 +3,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { getDefaultDesignOptions } from '../data/sampleData';
 import { ExamScheduleState } from '../types/examSchedule';
 import { formatKurdishDate } from '../utils/exportHelpers';
+import { resolveFontStacks } from '../utils/fontRegistry';
 
 interface ExamScheduleSheetProps {
   state: ExamScheduleState;
@@ -73,17 +74,7 @@ export const ExamScheduleSheet: React.FC<ExamScheduleSheetProps> = ({ state, she
   const isModernCard = layout === 'modern-card';
   const isRibbonBanner = layout === 'ribbon-banner';
 
-  const fontStack =
-    lang === 'en'
-      ? "'Vazirmatn', 'Inter', system-ui, sans-serif"
-      : design.fontFamily === 'naskh'
-      ? "'Noto Naskh Arabic', 'Vazirmatn', serif"
-      : design.fontFamily === 'sans'
-      ? "'Noto Sans Arabic', 'Vazirmatn', sans-serif"
-      : "'Vazirmatn', 'Noto Sans Arabic', 'Noto Naskh Arabic', sans-serif";
-
-  const headingFont =
-    lang === 'en' ? "'Vazirmatn', system-ui, sans-serif" : "'Noto Naskh Arabic', 'Vazirmatn', serif";
+  const { bodyFont: fontStack, headingFont } = resolveFontStacks(design.fontFamily, lang);
 
   const sheetWidth = state.orientation === 'landscape' ? 1080 : 780;
   const sheetMinHeight = state.orientation === 'landscape' ? 760 : 1090;

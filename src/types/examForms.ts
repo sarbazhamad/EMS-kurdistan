@@ -1,3 +1,5 @@
+import { SheetFontFamily } from '../utils/fontRegistry';
+
 export type ExamFormId =
   | 'audit'
   | 'booklet-proctor'
@@ -152,6 +154,7 @@ export interface ExamFormsState {
   printTheme: ExamFormPrintTheme;
   orientation: 'landscape' | 'portrait';
   fontSize: number;
+  fontFamily?: SheetFontFamily;
   rowPadding: number;
   minBlankWriteHeight: number;
   header: ExamFormOfficialHeader;

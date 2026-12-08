@@ -9,6 +9,7 @@ import {
   TRANSLATIONS,
 } from '../i18n/translations';
 import { ProctoringState } from '../types/proctoring';
+import { getUploadedFontsCss, syncUploadedFontsStyleTag } from './fontRegistry';
 
 export function getWeekday(dateString: string, lang: AppLanguage = 'ckb'): string {
   if (!dateString) return '';
@@ -230,7 +231,8 @@ export function exportProctoringExcel(state: ProctoringState, lang: AppLanguage 
   downloadBlob(blob, t.excelFileName);
 }
 
-let cachedFontEmbedCss: string | null = null;
+const rawStylesheetCache = new Map<string, string>();
+const embeddedFontBlockCache = new Map<string, string>();
 
 async function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -241,10 +243,37 @@ async function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-async function getSafeFontEmbedCss(): Promise<string> {
-  if (cachedFontEmbedCss !== null) {
-    return cachedFontEmbedCss;
+function extractElementFontFamilies(element: HTMLElement): Set<string> {
+  const families = new Set<string>();
+  const addFromCssList = (cssList: string) => {
+    cssList.split(',').forEach((part) => {
+      const clean = part.trim().replace(/^['"]|['"]$/g, '').toLowerCase();
+      if (clean && !['sans-serif', 'serif', 'monospace', 'system-ui'].includes(clean)) {
+        families.add(clean);
+      }
+    });
+  };
+
+  if (typeof window !== 'undefined') {
+    addFromCssList(window.getComputedStyle(element).fontFamily || '');
   }
+  if (element.style?.fontFamily) {
+    addFromCssList(element.style.fontFamily);
+  }
+  element.querySelectorAll<HTMLElement>('[style]').forEach((child) => {
+    if (child.style.fontFamily) {
+      addFromCssList(child.style.fontFamily);
+    }
+  });
+  families.add('vazirmatn');
+  return families;
+}
+
+async function getSafeFontEmbedCss(neededFamilies?: Set<string>): Promise<string> {
+  const uploadedCss = getUploadedFontsCss();
+  const targetFamilies = neededFamilies && neededFamilies.size > 0
+    ? neededFamilies
+    : new Set<string>(['vazirmatn', 'noto naskh arabic', 'noto sans arabic']);
 
   try {
     const fontLinks = Array.from(
@@ -254,39 +283,60 @@ async function getSafeFontEmbedCss(): Promise<string> {
       .filter((href) => href.includes('fonts.googleapis.com'));
 
     if (fontLinks.length === 0) {
-      cachedFontEmbedCss = '';
-      return '';
+      return uploadedCss;
     }
 
-    const cssParts = await Promise.all(
-      fontLinks.map(async (href) => {
+    const activeBlocks: string[] = [];
+
+    for (const href of fontLinks) {
+      let cssText = rawStylesheetCache.get(href);
+      if (cssText === undefined) {
         const res = await fetch(href, { mode: 'cors' });
-        if (!res.ok) return '';
-        let cssText = await res.text();
-        const urlMatches = Array.from(cssText.matchAll(/url\((["']?)(https?:\/\/[^"')]+)\1\)/g));
-        const uniqueUrls = Array.from(new Set(urlMatches.map((m) => m[2])));
+        if (!res.ok) continue;
+        cssText = await res.text();
+        rawStylesheetCache.set(href, cssText);
+      }
 
-        await Promise.all(
-          uniqueUrls.map(async (fontUrl) => {
-            try {
-              const fontRes = await fetch(fontUrl, { mode: 'cors' });
-              if (!fontRes.ok) return;
-              const dataUrl = await blobToDataUrl(await fontRes.blob());
-              cssText = cssText.split(fontUrl).join(dataUrl);
-            } catch {
-              // Skip individual unreachable font files cleanly
-            }
-          })
-        );
+      const blocks = cssText.match(/@font-face\s*\{[^}]*\}/g) ?? [];
+      const matchingBlocks = blocks.filter((block) => {
+        const famMatch = block.match(/font-family:\s*['"]?([^;'"]+)['"]?/i);
+        if (!famMatch) return false;
+        return targetFamilies.has(famMatch[1].trim().toLowerCase());
+      });
 
-        return cssText;
-      })
-    );
+      const resolved = await Promise.all(
+        matchingBlocks.map(async (block) => {
+          const cached = embeddedFontBlockCache.get(block);
+          if (cached !== undefined) return cached;
 
-    cachedFontEmbedCss = cssParts.filter(Boolean).join('\n');
-    return cachedFontEmbedCss;
+          let nextBlock = block;
+          const urlMatches = Array.from(block.matchAll(/url\((["']?)(https?:\/\/[^"')]+)\1\)/g));
+          const uniqueUrls = Array.from(new Set(urlMatches.map((m) => m[2])));
+
+          await Promise.all(
+            uniqueUrls.map(async (fontUrl) => {
+              try {
+                const fontRes = await fetch(fontUrl, { mode: 'cors' });
+                if (!fontRes.ok) return;
+                const dataUrl = await blobToDataUrl(await fontRes.blob());
+                nextBlock = nextBlock.split(fontUrl).join(dataUrl);
+              } catch {
+                // Skip individual unreachable font files cleanly
+              }
+            })
+          );
+
+          embeddedFontBlockCache.set(block, nextBlock);
+          return nextBlock;
+        })
+      );
+
+      activeBlocks.push(...resolved);
+    }
+
+    return [uploadedCss, ...activeBlocks].filter(Boolean).join('\n');
   } catch {
-    return '';
+    return uploadedCss;
   }
 }
 
@@ -335,10 +385,11 @@ export async function exportElementAsPng(
   filename: string,
   pixelRatio = 3
 ) {
+  syncUploadedFontsStyleTag();
   if (document.fonts && document.fonts.ready) {
     await document.fonts.ready;
   }
-  const fontEmbedCSS = await getSafeFontEmbedCss();
+  const fontEmbedCSS = await getSafeFontEmbedCss(extractElementFontFamilies(element));
   const dataUrl = await captureElementAsDataUrl(element, fontEmbedCSS, pixelRatio);
   const link = document.createElement('a');
   link.download = filename;
@@ -360,10 +411,10 @@ export async function exportElementAsPdf(
   filename: string,
   options?: PdfExportOptions
 ) {
+  syncUploadedFontsStyleTag();
   if (document.fonts && document.fonts.ready) {
     await document.fonts.ready;
   }
-  const fontEmbedCSS = await getSafeFontEmbedCss();
   const format = options?.format ?? 'a4';
   const orientation = options?.orientation ?? 'landscape';
   const pixelRatio = options?.pixelRatio ?? (format === 'a3' ? 2.2 : 2.8);
@@ -373,6 +424,12 @@ export async function exportElementAsPdf(
     ? [element]
     : Array.from(element.querySelectorAll<HTMLElement>('.print-only-sheet'));
   const targets = sheetNodes.length > 0 ? sheetNodes : [element];
+
+  const neededFamilies = new Set<string>();
+  targets.forEach((node) => {
+    extractElementFontFamilies(node).forEach((f) => neededFamilies.add(f));
+  });
+  const fontEmbedCSS = await getSafeFontEmbedCss(neededFamilies);
 
   const doc = new jsPDF({
     orientation,
