@@ -1,36 +1,68 @@
 @import "tailwindcss";
 
 @layer base {
-  :root {
-    --font-sans: 'Vazirmatn', 'Noto Sans Arabic', system-ui, sans-serif;
-    --font-serif-formal: 'Noto Naskh Arabic', 'Noto Sans Arabic', 'Vazirmatn', serif;
-  }
-
-  html {
-    font-family: var(--font-sans);
+  html[dir='rtl'] {
+    font-family: 'Vazirmatn', 'Noto Sans Arabic', 'Noto Naskh Arabic', system-ui, sans-serif;
     direction: rtl;
   }
 
-  body {
-    font-family: var(--font-sans);
-    color: #0f172a;
-    background-color: #f6f8fb;
+  html[dir='ltr'] {
+    font-family: 'Vazirmatn', system-ui, -apple-system, sans-serif;
+    direction: ltr;
   }
 
-  h1, h2, .font-formal {
-    font-family: var(--font-serif-formal);
+  body {
+    font-family: 'Vazirmatn', 'Noto Sans Arabic', 'Noto Naskh Arabic', system-ui, sans-serif;
+    background-color: #f8fafc;
+    color: #0f172a;
   }
+}
+
+.font-naskh {
+  font-family: 'Noto Naskh Arabic', 'Vazirmatn', 'Noto Sans Arabic', serif;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Official print stylesheet for A4 documents */
+/* Indigo / Purple interactive button feedback */
+.no-print button:not(:disabled) {
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 80ms ease;
+}
+
+.no-print button:not(:disabled):active {
+  background-color: #7e22ce !important;
+  border-color: #7e22ce !important;
+  color: #ffffff !important;
+}
+
+.no-print button:focus-visible {
+  outline: 2px solid #6366f1;
+  outline-offset: 2px;
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Official A4 Print Engine */
 @media print {
-  html, body {
+  html,
+  body {
     background: #ffffff !important;
-    color: #000000 !important;
     margin: 0 !important;
     padding: 0 !important;
     -webkit-print-color-adjust: exact !important;
@@ -41,73 +73,19 @@
     display: none !important;
   }
 
-  .print-only {
-    display: block !important;
-  }
-
-  .print-document {
+  .print-only-sheet {
     box-shadow: none !important;
     border: none !important;
-    padding: 0 !important;
     margin: 0 !important;
-    max-width: 100% !important;
     width: 100% !important;
-    background: #ffffff !important;
-    font-size: 11px !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
-  .print-table {
-    width: 100% !important;
-    border-collapse: collapse !important;
-    table-layout: auto !important;
-  }
-
-  .print-table thead {
-    display: table-header-group !important;
-  }
-
-  .print-table tr {
-    break-inside: avoid !important;
-    page-break-inside: avoid !important;
-  }
-
-  .print-table th,
-  .print-table td {
-    border: 1px solid #1e293b !important;
-    padding: 5px 6px !important;
-  }
-
-  .print-page-break {
-    break-before: page !important;
-    page-break-before: always !important;
-  }
-
-  /* Exam Schedule Builder: crisp single-page A4 sheet output */
-  .exam-sheet-preview-viewport {
-    overflow: visible !important;
-    height: auto !important;
-    width: 100% !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    background: transparent !important;
-    border: none !important;
-    box-shadow: none !important;
-  }
-
-  .exam-sheet-scale-frame {
-    transform: none !important;
-    width: 100% !important;
-    height: auto !important;
-    margin: 0 !important;
-  }
-
-  .exam-sheet-page {
-    width: 100% !important;
-    min-height: auto !important;
-    box-shadow: none !important;
-    border-radius: 0 !important;
-    margin: 0 !important;
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
+  .print-only-sheet + .print-only-sheet {
+    break-before: page;
+    page-break-before: always;
   }
 }

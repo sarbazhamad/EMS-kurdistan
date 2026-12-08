@@ -5,43 +5,6 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
-const pwaManifest = {
-  id: '/',
-  name: 'ڕێکخەری خشتەی چاودێری تاقیکردنەوە',
-  short_name: 'چاودێری',
-  description:
-    'بەرنامەی پیشەیی بە زمانی کوردی (سۆرانی) بۆ ڕێکخستن و دابەشکردنی دادپەروەرانەی خشتەی چاودێری هۆڵەکانی تاقیکردنەوە لە خوێندنگا.',
-  dir: 'rtl' as const,
-  lang: 'ckb',
-  theme_color: '#0F2447',
-  background_color: '#F6F8FB',
-  display: 'standalone' as const,
-  orientation: 'any' as const,
-  prefer_related_applications: false,
-  start_url: '/',
-  scope: '/',
-  icons: [
-    {
-      src: '/pwa-192x192.png',
-      sizes: '192x192',
-      type: 'image/png',
-      purpose: 'any',
-    },
-    {
-      src: '/pwa-512x512.png',
-      sizes: '512x512',
-      type: 'image/png',
-      purpose: 'any',
-    },
-    {
-      src: '/pwa-maskable-512x512.png',
-      sizes: '512x512',
-      type: 'image/png',
-      purpose: 'maskable',
-    },
-  ],
-};
-
 export default defineConfig(() => {
   return {
     plugins: [
@@ -49,78 +12,65 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        useCredentials: true,
         includeAssets: [
+          'app-icon.png',
           'favicon.ico',
-          'icon.svg',
           'apple-touch-icon.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
         ],
-        manifest: pwaManifest,
-        workbox: {
-          skipWaiting: true,
-          clientsClaim: true,
-          cleanupOutdatedCaches: true,
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          globPatterns: [
-            '**/*.{js,css,html,ico,png,svg,jpg,jpeg,webp,woff,woff2,json,webmanifest}',
+        manifest: {
+          id: '/',
+          name: 'خشتەسازی تاقیکردنەوە و چاودێری',
+          short_name: 'خشتەساز',
+          description:
+            'بەرنامەی فەرمی بۆ ڕێکخستنی خشتەی چاودێری هۆڵەکان و دروستکردنی خشتەی تاقیکردنەوەکان بە زمانی کوردی',
+          theme_color: '#0f1e38',
+          background_color: '#0f1e38',
+          display: 'standalone',
+          start_url: '/',
+          scope: '/',
+          dir: 'rtl',
+          lang: 'ckb',
+          orientation: 'any',
+          icons: [
+            {
+              src: '/pwa-192x192.png',
+              sizes: '192x192',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/pwa-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/pwa-maskable-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'maskable',
+            },
           ],
+        },
+        workbox: {
+          globPatterns: ['**/*.{js,css,html,ico,png,jpg,jpeg,svg,woff,woff2,json}'],
+          globIgnores: ['**/assets/aistudio/**'],
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          skipWaiting: true,
           navigateFallback: '/index.html',
           runtimeCaching: [
-            {
-              urlPattern: ({request}) =>
-                request.destination === 'script' ||
-                request.destination === 'style' ||
-                request.destination === 'worker',
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'core-static-assets-cache',
-                expiration: {
-                  maxEntries: 60,
-                  maxAgeSeconds: 60 * 60 * 24 * 90,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-            {
-              urlPattern: ({request}) => request.destination === 'image',
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'core-images-cache',
-                expiration: {
-                  maxEntries: 60,
-                  maxAgeSeconds: 60 * 60 * 24 * 180,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-            {
-              urlPattern: /\.(?:json|webmanifest)$/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'core-data-manifest-cache',
-                expiration: {
-                  maxEntries: 30,
-                  maxAgeSeconds: 60 * 60 * 24 * 90,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'google-fonts-cache',
+                cacheName: 'google-fonts-stylesheets',
                 expiration: {
-                  maxEntries: 15,
+                  maxEntries: 20,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
                 },
                 cacheableResponse: {
@@ -132,10 +82,56 @@ export default defineConfig(() => {
               urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'gstatic-fonts-cache',
+                cacheName: 'google-fonts-webfonts',
                 expiration: {
-                  maxEntries: 30,
+                  maxEntries: 40,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /\.(?:png|jpg|jpeg|svg|gif|webp|ico)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'app-images-cache',
+                expiration: {
+                  maxEntries: 60,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: ({request}) => request.destination === 'document',
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'app-document-shell',
+                networkTimeoutSeconds: 3,
+                expiration: {
+                  maxEntries: 10,
+                  maxAgeSeconds: 60 * 60 * 24 * 7,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: ({request}) =>
+                request.destination === 'script' ||
+                request.destination === 'style' ||
+                request.destination === 'worker',
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'app-shell-assets',
+                expiration: {
+                  maxEntries: 60,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
                 },
                 cacheableResponse: {
                   statuses: [0, 200],
@@ -145,81 +141,114 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          // Disabled in Vite dev server because vite-plugin-pwa's dev registration invokes
-          // import.meta.hot.send(), which throws when WebSocket HMR is unavailable.
-          // Full CacheFirst Service Worker (sw.js) is generated in production builds.
-          enabled: false,
+          enabled: process.env.DISABLE_HMR !== 'true',
+          type: 'module',
         },
       }),
-      // Dev-only middleware & guard:
-      // 1) Safely guard Vite 8 @vite/client ws.send() when WebSocket HMR is unavailable
-      // 2) Serve manifest.webmanifest cleanly and evict any stale dev service workers
       {
-        name: 'dev-pwa-manifest-and-cleanup',
-        apply: 'serve' as const,
-        transform(code: string, id: string) {
-          if (
-            id.includes('vite/dist/client/client.mjs') &&
-            code.includes('ws.send(JSON.stringify(data))')
-          ) {
-            return {
-              code: code.replace(
-                'ws.send(JSON.stringify(data))',
-                'if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify(data))'
-              ),
-              map: null,
-            };
+        name: 'serve-dev-manifest-when-hmr-disabled',
+        apply: 'serve',
+        transformIndexHtml() {
+          if (process.env.DISABLE_HMR === 'true') {
+            return [
+              {
+                tag: 'link',
+                attrs: {
+                  rel: 'manifest',
+                  href: '/manifest.webmanifest',
+                },
+                injectTo: 'head',
+              },
+            ];
           }
-          return null;
+          return [];
         },
-        configureServer(server: {
-          middlewares: {
-            use: (
-              path: string,
-              handler: (
-                req: unknown,
-                res: {
-                  setHeader: (k: string, v: string) => void;
-                  end: (body: string) => void;
-                }
-              ) => void
-            ) => void;
-          };
-        }) {
-          const cleanupSwScript =
-            'self.addEventListener("install",()=>self.skipWaiting());' +
-            'self.addEventListener("activate",e=>{e.waitUntil(' +
-            'caches.keys().then(ks=>Promise.all(ks.map(k=>caches.delete(k))))' +
-            '.then(()=>self.clients.claim())' +
-            '.then(()=>self.registration.unregister())' +
-            ');});';
-
-          server.middlewares.use('/manifest.webmanifest', (_req, res) => {
-            res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
-            res.end(JSON.stringify(pwaManifest));
-          });
-          server.middlewares.use('/dev-sw.js', (_req, res) => {
-            res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
-            res.setHeader('Cache-Control', 'no-store');
-            res.end(cleanupSwScript);
-          });
-          server.middlewares.use('/sw.js', (_req, res) => {
-            res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
-            res.setHeader('Cache-Control', 'no-store');
-            res.end(cleanupSwScript);
-          });
-          server.middlewares.use('/@vite-plugin-pwa/pwa-entry-point-loaded', (_req, res) => {
-            res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
-            res.setHeader('Cache-Control', 'no-store');
-            res.end('export default function registerDevSW() {}');
-          });
-        },
-        transformIndexHtml(html: string) {
-          if (html.includes('rel="manifest"')) return html;
-          return html.replace(
-            '</head>',
-            '  <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />\n  </head>'
-          );
+        configureServer(server) {
+          if (process.env.DISABLE_HMR === 'true') {
+            const cleanupSwScript = `
+self.addEventListener('install', () => {
+  self.skipWaiting();
+});
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    await self.clients.claim();
+    const keys = await caches.keys();
+    await Promise.all(keys.map((key) => caches.delete(key)));
+    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    await self.registration.unregister();
+    for (const client of clients) {
+      try {
+        await client.navigate(client.url);
+      } catch (_err) {
+        // Ignore iframe navigation restrictions
+      }
+    }
+  })());
+});
+`;
+            const safeDevEntryScript = `
+export default function registerDevSW() {
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then(async (regs) => {
+      const hadSw = regs.length > 0;
+      await Promise.all(regs.map((r) => r.unregister()));
+      if (typeof window !== 'undefined' && 'caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if (hadSw) {
+        window.location.reload();
+      }
+    });
+  }
+}
+`;
+            server.middlewares.use('/@vite-plugin-pwa/pwa-entry-point-loaded', (_req, res) => {
+              res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+              res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+              res.end(safeDevEntryScript);
+            });
+            server.middlewares.use('/dev-sw.js', (_req, res) => {
+              res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+              res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+              res.end(cleanupSwScript);
+            });
+            server.middlewares.use('/sw.js', (_req, res) => {
+              res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+              res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+              res.end(cleanupSwScript);
+            });
+            server.middlewares.use('/manifest.webmanifest', (_req, res) => {
+              res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+              res.end(
+                JSON.stringify({
+                  id: '/',
+                  name: 'خشتەسازی تاقیکردنەوە و چاودێری',
+                  short_name: 'خشتەساز',
+                  description:
+                    'بەرنامەی فەرمی بۆ ڕێکخستنی خشتەی چاودێری هۆڵەکان و دروستکردنی خشتەی تاقیکردنەوەکان بە زمانی کوردی',
+                  theme_color: '#0f1e38',
+                  background_color: '#0f1e38',
+                  display: 'standalone',
+                  start_url: '/',
+                  scope: '/',
+                  dir: 'rtl',
+                  lang: 'ckb',
+                  orientation: 'any',
+                  icons: [
+                    { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+                    { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+                    {
+                      src: '/pwa-maskable-512x512.png',
+                      sizes: '512x512',
+                      type: 'image/png',
+                      purpose: 'maskable',
+                    },
+                  ],
+                })
+              );
+            });
+          }
         },
       },
       // Copies src/assets into dist/ so root-relative URLs like
