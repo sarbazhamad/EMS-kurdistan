@@ -82,6 +82,11 @@ export interface TranslationDictionary {
       desktopStep1: string;
       desktopStep2: string;
       desktopStep3: string;
+      macSafariTitle: string;
+      macSafariStep1: string;
+      macSafariStep2: string;
+      iframeNotice: string;
+      openNewTab: string;
       gotIt: string;
       offlineBanner: string;
     };

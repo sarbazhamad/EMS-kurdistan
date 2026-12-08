@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, MonitorSmartphone, Share, X } from 'lucide-react';
+import { Download, ExternalLink, MonitorSmartphone, Share, X } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
@@ -9,7 +9,7 @@ interface PWAInstallButtonProps {
 
 export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'primary' }) => {
   const { t, dir } = useLanguage();
-  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const { isInstallable, isInstalled, isIOS, isMacSafari, isInIframe, install } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
 
   if (isInstalled) {
@@ -18,9 +18,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'p
 
   const handleClick = async () => {
     if (isInstallable) {
-      const accepted = await install();
-      if (!accepted) {
-        return;
+      const result = await install();
+      if (result === 'unavailable') {
+        setShowGuide(true);
       }
     } else {
       setShowGuide(true);
@@ -32,9 +32,17 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'p
       ? 'inline-flex items-center gap-2 rounded-lg bg-purple-700 px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-white shadow-sm ring-1 ring-purple-300/40 hover:bg-purple-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer'
       : 'inline-flex items-center gap-2 rounded-lg border border-indigo-200 bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-indigo-800 hover:bg-indigo-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer';
 
+  const currentUrl = typeof window !== 'undefined' ? window.location.href : '/';
+
   return (
     <>
-      <button type="button" onClick={handleClick} className={buttonClasses}>
+      <button
+        type="button"
+        onClick={handleClick}
+        aria-label={t.shell.pwa.installApp}
+        title={t.shell.pwa.installApp}
+        className={buttonClasses}
+      >
         <Download className="w-4 h-4 shrink-0 text-amber-400" />
         <span className="hidden sm:inline">{t.shell.pwa.installApp}</span>
       </button>
@@ -74,6 +82,22 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'p
 
             <div className="mt-5 space-y-4 text-sm text-slate-700 leading-relaxed">
               <p className="text-xs sm:text-sm text-slate-600">{t.shell.pwa.browserHint}</p>
+
+              {isInIframe && (
+                <div className="rounded-lg border border-indigo-200 bg-indigo-50/70 p-3.5 space-y-2.5 text-xs text-indigo-950">
+                  <p>{t.shell.pwa.iframeNotice}</p>
+                  <a
+                    href={currentUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    {t.shell.pwa.openNewTab}
+                  </a>
+                </div>
+              )}
+
               {isIOS ? (
                 <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-4">
                   <p className="font-semibold text-slate-900 mb-2 flex items-center gap-2">
@@ -89,6 +113,17 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'p
                       {t.shell.pwa.iosStep2Prefix} <strong>{t.shell.pwa.iosStep2Add}</strong>
                     </li>
                   </ol>
+                </div>
+              ) : isMacSafari ? (
+                <div className="rounded-lg border border-sky-200 bg-sky-50/70 p-4">
+                  <p className="font-semibold text-slate-900 mb-2 flex items-center gap-2">
+                    <Share className="h-4 w-4 text-sky-700" />
+                    {t.shell.pwa.macSafariTitle}
+                  </p>
+                  <div className="space-y-1.5 text-xs sm:text-sm text-slate-700">
+                    <p>{t.shell.pwa.macSafariStep1}</p>
+                    <p>{t.shell.pwa.macSafariStep2}</p>
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs sm:text-sm text-slate-700">
