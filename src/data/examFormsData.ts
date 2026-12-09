@@ -33,6 +33,7 @@ const FORM_IDS: ExamFormId[] = [
   'absences',
   'daily-handover',
   'questions',
+  'cover',
 ];
 
 export function getExamFormMeta(lang: AppLanguage = 'ckb'): Array<{
@@ -95,11 +96,10 @@ export function getExamFormColumns(lang: AppLanguage = 'ckb'): Record<ExamFormId
       f.bookletTeacher.fields.committeeSign,
     ],
     absences: [
-      f.absences.fields.sectorOrHall,
-      f.absences.fields.studentFullName,
       f.absences.fields.gradeSection,
       f.absences.fields.subject,
       f.absences.fields.examDate,
+      f.absences.fields.studentFullName,
       f.absences.fields.absenceReason,
       f.absences.fields.sectorProctor,
       f.absences.fields.signature,
@@ -123,6 +123,7 @@ export function getExamFormColumns(lang: AppLanguage = 'ckb'): Record<ExamFormId
       f.questions.fields.secondRoundSubmitDate,
       f.questions.fields.teacherSign,
     ],
+    cover: [],
   };
 }
 
@@ -689,14 +690,23 @@ export function buildAbsenceRowsFromSchedules(options?: {
   const rows: SectorAbsenceRow[] = [];
   const usedExistingIds = new Set<string>();
 
-  const claimExistingMatches = (hallName: string, gradeName: string, examDate: string) => {
+  const claimExistingMatches = (
+    hallName: string,
+    gradeName: string,
+    examDate: string,
+    subjectName?: string
+  ) => {
     if (!options?.existingRows) return [];
     const matches = options.existingRows.filter(
       (r) =>
         !usedExistingIds.has(r.id) &&
         normalizeDigits(r.sectorOrHall) === normalizeDigits(hallName) &&
         normalizeDigits(r.gradeSection) === normalizeDigits(gradeName) &&
-        normalizeDigits(r.examDate) === normalizeDigits(examDate)
+        (!r.examDate.trim() ||
+          normalizeDigits(r.examDate) === normalizeDigits(examDate)) &&
+        (!subjectName ||
+          !r.subject.trim() ||
+          normalizeDigits(r.subject) === normalizeDigits(subjectName))
     );
     matches.forEach((m) => usedExistingIds.add(m.id));
     return matches;
@@ -713,13 +723,9 @@ export function buildAbsenceRowsFromSchedules(options?: {
           studentFullName: '',
           gradeSection: grade,
           subject: '',
-          examDate: options?.targetDate && options.targetDate !== 'ALL' ? options.targetDate : '',
+          examDate: '',
           absenceReason: '',
-          sectorProctor: resolveProctorsForSectorAndDate(
-            proctoring,
-            options?.targetDate && options.targetDate !== 'ALL' ? options.targetDate : '',
-            hall.name
-          ),
+          sectorProctor: '',
           signature: '',
         });
       });
@@ -758,7 +764,7 @@ export function buildAbsenceRowsFromSchedules(options?: {
 
         gradesToRender.forEach((gradeName) => {
           const subject = resolveSubjectForDateAndGrade(exam, examRow.date, gradeName);
-          const matches = claimExistingMatches(hall.name, gradeName, examRow.date);
+          const matches = claimExistingMatches(hall.name, gradeName, examRow.date, subject);
           if (matches.length > 0) {
             matches.forEach((existingMatch) => {
               rows.push({
@@ -767,7 +773,7 @@ export function buildAbsenceRowsFromSchedules(options?: {
                 studentFullName: existingMatch.studentFullName ?? '',
                 gradeSection: gradeName,
                 subject: subject || existingMatch.subject || '',
-                examDate: examRow.date,
+                examDate: existingMatch.examDate ?? '',
                 absenceReason: existingMatch.absenceReason ?? '',
                 sectorProctor: proctorNames || existingMatch.sectorProctor || '',
                 signature: existingMatch.signature ?? '',
@@ -780,7 +786,7 @@ export function buildAbsenceRowsFromSchedules(options?: {
               studentFullName: '',
               gradeSection: gradeName,
               subject,
-              examDate: examRow.date,
+              examDate: '',
               absenceReason: '',
               sectorProctor: proctorNames,
               signature: '',
@@ -789,7 +795,7 @@ export function buildAbsenceRowsFromSchedules(options?: {
         });
       } else if (dayItems.length > 0) {
         dayItems.forEach((item) => {
-          const matches = claimExistingMatches(hall.name, item.grade, examRow.date);
+          const matches = claimExistingMatches(hall.name, item.grade, examRow.date, item.subject);
           if (matches.length > 0) {
             matches.forEach((existingMatch) => {
               rows.push({
@@ -798,7 +804,7 @@ export function buildAbsenceRowsFromSchedules(options?: {
                 studentFullName: existingMatch.studentFullName ?? '',
                 gradeSection: item.grade,
                 subject: item.subject,
-                examDate: examRow.date,
+                examDate: existingMatch.examDate ?? '',
                 absenceReason: existingMatch.absenceReason ?? '',
                 sectorProctor: proctorNames || existingMatch.sectorProctor || '',
                 signature: existingMatch.signature ?? '',
@@ -811,7 +817,7 @@ export function buildAbsenceRowsFromSchedules(options?: {
               studentFullName: '',
               gradeSection: item.grade,
               subject: item.subject,
-              examDate: examRow.date,
+              examDate: '',
               absenceReason: '',
               sectorProctor: proctorNames,
               signature: '',
@@ -825,7 +831,7 @@ export function buildAbsenceRowsFromSchedules(options?: {
           studentFullName: '',
           gradeSection: '',
           subject: '',
-          examDate: examRow.date,
+          examDate: '',
           absenceReason: '',
           sectorProctor: proctorNames,
           signature: '',
@@ -865,13 +871,17 @@ export function buildRowsForSingleHall(options: {
   const rows: SectorAbsenceRow[] = [];
   const usedExistingIds = new Set<string>();
 
-  const claimExistingMatches = (gradeName: string, examDate: string) => {
+  const claimExistingMatches = (gradeName: string, examDate: string, subjectName?: string) => {
     if (!options.existingRows) return [];
     const matches = options.existingRows.filter(
       (r) =>
         !usedExistingIds.has(r.id) &&
         normalizeDigits(r.gradeSection) === normalizeDigits(gradeName) &&
-        normalizeDigits(r.examDate) === normalizeDigits(examDate)
+        (!r.examDate.trim() ||
+          normalizeDigits(r.examDate) === normalizeDigits(examDate)) &&
+        (!subjectName ||
+          !r.subject.trim() ||
+          normalizeDigits(r.subject) === normalizeDigits(subjectName))
     );
     matches.forEach((m) => usedExistingIds.add(m.id));
     return matches;
@@ -924,7 +934,7 @@ export function buildRowsForSingleHall(options: {
 
       gradesToRender.forEach((gradeName) => {
         const subject = resolveSubjectForDateAndGrade(exam, examRow.date, gradeName);
-        const matches = claimExistingMatches(gradeName, examRow.date);
+        const matches = claimExistingMatches(gradeName, examRow.date, subject);
         if (matches.length > 0) {
           matches.forEach((existingMatch) => {
             rows.push({
@@ -933,7 +943,7 @@ export function buildRowsForSingleHall(options: {
               studentFullName: existingMatch.studentFullName ?? '',
               gradeSection: gradeName,
               subject: subject || existingMatch.subject || '',
-              examDate: examRow.date,
+              examDate: existingMatch.examDate ?? '',
               absenceReason: existingMatch.absenceReason ?? '',
               sectorProctor: proctorNames || existingMatch.sectorProctor || '',
               signature: existingMatch.signature ?? '',
@@ -946,7 +956,7 @@ export function buildRowsForSingleHall(options: {
             studentFullName: '',
             gradeSection: gradeName,
             subject,
-            examDate: examRow.date,
+            examDate: '',
             absenceReason: '',
             sectorProctor: proctorNames,
             signature: '',
@@ -955,7 +965,7 @@ export function buildRowsForSingleHall(options: {
       });
     } else if (dayItems.length > 0) {
       dayItems.forEach((item) => {
-        const matches = claimExistingMatches(item.grade, examRow.date);
+        const matches = claimExistingMatches(item.grade, examRow.date, item.subject);
         if (matches.length > 0) {
           matches.forEach((existingMatch) => {
             rows.push({
@@ -964,7 +974,7 @@ export function buildRowsForSingleHall(options: {
               studentFullName: existingMatch.studentFullName ?? '',
               gradeSection: item.grade,
               subject: item.subject,
-              examDate: examRow.date,
+              examDate: existingMatch.examDate ?? '',
               absenceReason: existingMatch.absenceReason ?? '',
               sectorProctor: proctorNames || existingMatch.sectorProctor || '',
               signature: existingMatch.signature ?? '',
@@ -977,7 +987,7 @@ export function buildRowsForSingleHall(options: {
             studentFullName: '',
             gradeSection: item.grade,
             subject: item.subject,
-            examDate: examRow.date,
+            examDate: '',
             absenceReason: '',
             sectorProctor: proctorNames,
             signature: '',
@@ -991,7 +1001,7 @@ export function buildRowsForSingleHall(options: {
         studentFullName: '',
         gradeSection: '',
         subject: '',
-        examDate: examRow.date,
+        examDate: '',
         absenceReason: '',
         sectorProctor: proctorNames,
         signature: '',
@@ -1072,27 +1082,26 @@ export function autoCompleteAbsenceRows(
       }
     }
 
-    let examDate = row.examDate.trim();
     let subject = row.subject.trim();
-
-    if (!examDate && subject) {
-      examDate = resolveDateForSubjectAndGrade(exam, subject, gradeSection);
+    let lookupDate = row.examDate.trim();
+    if (!lookupDate && subject) {
+      lookupDate = resolveDateForSubjectAndGrade(exam, subject, gradeSection);
     }
-    if (!examDate && firstActiveDate) {
-      examDate = firstActiveDate;
+    if (!lookupDate && firstActiveDate) {
+      lookupDate = firstActiveDate;
     }
-    if (!subject && examDate && gradeSection) {
-      subject = resolveSubjectForDateAndGrade(exam, examDate, gradeSection);
+    if (!subject && lookupDate && gradeSection) {
+      subject = resolveSubjectForDateAndGrade(exam, lookupDate, gradeSection);
     }
-    if (!examDate && subject) {
-      examDate = resolveDateForSubjectAndGrade(exam, subject, gradeSection);
+    if (subject) {
+      lookupDate = resolveDateForSubjectAndGrade(exam, subject, gradeSection) || lookupDate;
     }
 
     let sectorProctor = row.sectorProctor.trim();
-    if (row.sectorOrHall.trim() && examDate) {
+    if (row.sectorOrHall.trim() && lookupDate) {
       const resolvedProctor = resolveProctorsForSectorAndDate(
         proctoring,
-        examDate,
+        lookupDate,
         row.sectorOrHall
       );
       if (resolvedProctor) {
@@ -1104,7 +1113,7 @@ export function autoCompleteAbsenceRows(
       ...row,
       gradeSection: gradeSection || row.gradeSection,
       subject: subject || row.subject,
-      examDate: examDate || row.examDate,
+      examDate: row.examDate,
       sectorProctor: sectorProctor || row.sectorProctor,
     };
   });
@@ -1321,7 +1330,7 @@ export function createInitialExamFormsState(lang: AppLanguage = 'ckb'): ExamForm
       ],
     },
 
-    /* ب. تۆماری وەرگرتن و پێدانی تیانووس بە مامۆستای چاودێر */
+    /* ب. تۆماری وەرگرتن و پێدانی تیانووس بە مامۆستای بابەت لەلایەن لیژنەی ووردبینی */
     bookletProctor: {
       note: d.bookletProctorNote,
       rows: Array.from({ length: 6 }, (_, i) => ({
@@ -1363,6 +1372,7 @@ export function createInitialExamFormsState(lang: AppLanguage = 'ckb'): ExamForm
       activePageId: absencePages[0]?.id ?? '',
       printAllPages: false,
       mirrorFromFirstHall: true,
+      noAutoDateMigrated: true,
       pages: absencePages,
       hallGrades: initialHallGrades,
       committeeRepName: TRANSLATIONS[lang].examForms.forms.absences.committeeRepLabel,
@@ -1392,6 +1402,73 @@ export function createInitialExamFormsState(lang: AppLanguage = 'ckb'): ExamForm
         teacherSign: '',
       })),
     },
+
+    /* ز. بەرگی فۆڕمەکان */
+    cover: (() => {
+      const defaultsByLang: Record<
+        AppLanguage,
+        {
+          ministry: string;
+          generalDirectorate: string;
+          directorate: string;
+          schoolName: string;
+          formName: string;
+        }
+      > = {
+        ckb: {
+          ministry: 'وەزارەتی پەروەردە',
+          generalDirectorate: 'بەڕێوەبەرایەتی پەروەردەی گشتی ........',
+          directorate: 'بەڕێوەبەرێتی پەروەردەی ........',
+          schoolName: 'خوێندنگەی ئامادەیی ........',
+          formName: TRANSLATIONS.ckb.examForms.formMeta.audit.fullTitle,
+        },
+        badini: {
+          ministry: 'وەزارەتا پەروەردێ',
+          generalDirectorate: 'رێڤەبەریا گشتی یا پەروەردێ ........',
+          directorate: 'رێڤەبەریا پەروەردا ........',
+          schoolName: 'ئامادەهیا ........',
+          formName: TRANSLATIONS.badini.examForms.formMeta.audit.fullTitle,
+        },
+        ar: {
+          ministry: 'وزارة التربية',
+          generalDirectorate: 'المديرية العامة للتربية في ........',
+          directorate: 'مديرية تربية ........',
+          schoolName: 'إعدادية ........',
+          formName: TRANSLATIONS.ar.examForms.formMeta.audit.fullTitle,
+        },
+        en: {
+          ministry: 'Ministry of Education',
+          generalDirectorate: 'General Directorate of Education ........',
+          directorate: 'Directorate of Education ........',
+          schoolName: 'High School ........',
+          formName: TRANSLATIONS.en.examForms.formMeta.audit.fullTitle,
+        },
+      };
+      const dc = defaultsByLang[lang];
+      const rawInst =
+        savedExam.header.institutionName?.trim() || savedProc.header.schoolName?.trim() || '';
+      const resolvedSchool =
+        rawInst && rawInst !== dc.ministry && rawInst !== 'وەزارەتی پەروەردە'
+          ? rawInst
+          : dc.schoolName;
+      return {
+        ministry: dc.ministry,
+        generalDirectorate: dc.generalDirectorate,
+        directorate: dc.directorate,
+        schoolName: resolvedSchool,
+        formName: dc.formName,
+        subtitle: d.examCycle,
+        academicYear:
+          savedExam.header.academicYear || savedProc.header.academicYear || d.academicYear,
+        footerNote: '',
+        logoDataUrl: savedExam.logo?.dataUrl ?? null,
+        showLogo: Boolean(savedExam.logo?.show && savedExam.logo?.dataUrl),
+        logoSize: 88,
+        logoPlacement: 'top',
+        borderStyle: 'double-classic',
+        accentColor: '#0f172a',
+      };
+    })(),
   };
 }
 
@@ -1460,13 +1537,27 @@ export function normalizeExamFormsState(
       rows: Array.isArray(raw.audit?.rows) ? raw.audit.rows : base.audit.rows,
       members: Array.isArray(raw.audit?.members) ? raw.audit.members : base.audit.members,
     },
-    bookletProctor: {
-      ...base.bookletProctor,
-      ...(raw.bookletProctor || {}),
-      rows: Array.isArray(raw.bookletProctor?.rows)
-        ? raw.bookletProctor.rows
-        : base.bookletProctor.rows,
-    },
+    bookletProctor: (() => {
+      const legacyBookletProctorNotes = new Set([
+        'چاودێر بەرپرسە لە تەواوی ژمارەی تیانووسە وەرگیراوەکان تا ڕادەستکردنەوەی بە لیژنەی تاقیکردنەوەکان.',
+        'چاڤدێر بەرپرسە ژ تەمامیا هەژمارا تیانووسێن وەرگرتی هەتا رادەستکرنەڤەیا وان بۆ لیژنا ئەزموونان.',
+        'المراقب مسؤول عن كامل عدد الدفاتر المستلمة لحين إعادتها إلى اللجنة الامتحانية.',
+        'Proctors are responsible for all issued booklets until returned and signed off by the exam committee.',
+      ]);
+      const rawNote = raw.bookletProctor?.note;
+      const migratedNote =
+        typeof rawNote === 'string' && legacyBookletProctorNotes.has(rawNote.trim())
+          ? base.bookletProctor.note
+          : rawNote ?? base.bookletProctor.note;
+      return {
+        ...base.bookletProctor,
+        ...(raw.bookletProctor || {}),
+        note: migratedNote,
+        rows: Array.isArray(raw.bookletProctor?.rows)
+          ? raw.bookletProctor.rows
+          : base.bookletProctor.rows,
+      };
+    })(),
     bookletTeacher: {
       ...base.bookletTeacher,
       ...(raw.bookletTeacher || {}),
@@ -1492,6 +1583,20 @@ export function normalizeExamFormsState(
           ? raw.absences.activePageId
           : validAbsencePages[0]?.id ?? '';
 
+      const shouldClearLegacyAutoDates = !raw.absences?.noAutoDateMigrated;
+      const migratedAbsencePages = shouldClearLegacyAutoDates
+        ? validAbsencePages.map((p) => ({
+            ...p,
+            rows: p.rows.map((r) => ({ ...r, examDate: '' })),
+          }))
+        : validAbsencePages;
+      const rawAbsenceRows = Array.isArray(raw.absences?.rows)
+        ? raw.absences.rows
+        : base.absences.rows;
+      const migratedAbsenceRows = shouldClearLegacyAutoDates
+        ? rawAbsenceRows.map((r) => ({ ...r, examDate: '' }))
+        : rawAbsenceRows;
+
       return {
         ...base.absences,
         ...(raw.absences || {}),
@@ -1499,8 +1604,9 @@ export function normalizeExamFormsState(
         activePageId: activeAbsencePageId,
         printAllPages: Boolean(raw.absences?.printAllPages),
         mirrorFromFirstHall: raw.absences?.mirrorFromFirstHall ?? true,
-        pages: validAbsencePages,
-        rows: Array.isArray(raw.absences?.rows) ? raw.absences.rows : base.absences.rows,
+        noAutoDateMigrated: true,
+        pages: migratedAbsencePages,
+        rows: migratedAbsenceRows,
       };
     })(),
     dailyHandover: {
@@ -1513,6 +1619,10 @@ export function normalizeExamFormsState(
       ...base.questions,
       ...(raw.questions || {}),
       rows: Array.isArray(raw.questions?.rows) ? raw.questions.rows : base.questions.rows,
+    },
+    cover: {
+      ...base.cover,
+      ...(raw.cover || {}),
     },
   };
 }

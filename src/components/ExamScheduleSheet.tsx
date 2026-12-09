@@ -4,6 +4,7 @@ import { getDefaultDesignOptions } from '../data/sampleData';
 import { ExamScheduleState } from '../types/examSchedule';
 import { formatKurdishDate } from '../utils/exportHelpers';
 import { resolveFontStacks } from '../utils/fontRegistry';
+import { AnchoredLogo } from './AnchoredLogo';
 
 interface ExamScheduleSheetProps {
   state: ExamScheduleState;
@@ -115,21 +116,22 @@ export const ExamScheduleSheet: React.FC<ExamScheduleSheetProps> = ({ state, she
   const showOrnateCorners =
     design.frameStyle === 'ornate' || (isRoyalFrame && design.frameStyle !== 'none');
 
-  const renderLogo = (customSize?: number) => {
-    if (!state.logo.show || !state.logo.dataUrl) return null;
-    const sz = customSize ?? state.logo.size;
+  const hasLogo = Boolean(state.logo.show && state.logo.dataUrl);
+  const logoSlotSize = 56;
+
+  const renderLogo = () => {
+    if (!hasLogo || !state.logo.dataUrl) return null;
+    const sz = Math.max(16, Math.min(240, state.logo.size || 58));
+    const showTint = !isMinimalHeader && !isSplitBadge && sz <= 72;
     return (
-      <img
+      <AnchoredLogo
         src={state.logo.dataUrl}
         alt={t.examSchedule.design.logoConfig}
-        style={{
-          width: `${sz}px`,
-          height: `${sz}px`,
-          objectFit: 'contain',
-          borderRadius: isModernCard ? '10px' : '6px',
-          backgroundColor: isMinimalHeader || isSplitBadge ? 'transparent' : 'rgba(255,255,255,0.08)',
-          padding: isMinimalHeader || isSplitBadge ? '0px' : '2px',
-        }}
+        size={sz}
+        slotSize={logoSlotSize}
+        borderRadius={isModernCard ? '10px' : '6px'}
+        backgroundColor={showTint ? 'rgba(255,255,255,0.08)' : 'transparent'}
+        padding={showTint ? '2px' : '0px'}
       />
     );
   };
@@ -230,14 +232,21 @@ export const ExamScheduleSheet: React.FC<ExamScheduleSheetProps> = ({ state, she
               borderBottom: `2px solid ${colors.accent}`,
             }}
           >
-            <div style={{ minWidth: state.logo.show && state.logo.dataUrl ? `${state.logo.size}px` : '0px' }}>
+            <div
+              style={{
+                width: hasLogo ? `${logoSlotSize}px` : '0px',
+                height: hasLogo ? `${logoSlotSize}px` : '0px',
+                flexShrink: 0,
+                position: 'relative',
+              }}
+            >
               {(state.logo.position === 'right' ||
                 state.logo.position === 'both' ||
                 state.logo.position === 'center') &&
                 renderLogo()}
             </div>
 
-            <div style={{ flex: 1, textAlign: 'center' }}>
+            <div style={{ flex: 1, textAlign: 'center', position: 'relative', zIndex: 2 }}>
               {state.header.directorate && (
                 <div
                   style={{
@@ -263,7 +272,14 @@ export const ExamScheduleSheet: React.FC<ExamScheduleSheetProps> = ({ state, she
               </div>
             </div>
 
-            <div style={{ minWidth: state.logo.show && state.logo.dataUrl ? `${state.logo.size}px` : '0px' }}>
+            <div
+              style={{
+                width: hasLogo ? `${logoSlotSize}px` : '0px',
+                height: hasLogo ? `${logoSlotSize}px` : '0px',
+                flexShrink: 0,
+                position: 'relative',
+              }}
+            >
               {state.logo.position === 'both' && renderLogo()}
             </div>
           </div>
@@ -303,7 +319,8 @@ export const ExamScheduleSheet: React.FC<ExamScheduleSheetProps> = ({ state, she
       <div
         style={{
           position: 'relative',
-          overflow: 'hidden',
+          overflow: 'visible',
+          zIndex: 2,
           background: headerBackground,
           color: isMinimalHeader ? colors.textColor : colors.headerText,
           borderTop: isRibbonBanner ? `5px solid ${colors.accent}` : undefined,
@@ -319,52 +336,65 @@ export const ExamScheduleSheet: React.FC<ExamScheduleSheetProps> = ({ state, she
               : 'none',
         }}
       >
-        {renderHeaderPattern()}
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            overflow: 'hidden',
+            borderRadius: 'inherit',
+            pointerEvents: 'none',
+          }}
+        >
+          {renderHeaderPattern()}
+        </div>
 
         <div style={{ position: 'relative', zIndex: 1 }}>
-          {state.logo.position === 'center' && state.logo.show && state.logo.dataUrl ? (
+          {state.logo.position === 'center' && hasLogo ? (
             <div style={{ textAlign: 'center' }}>
               <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '8px' }}>
                 {renderLogo()}
               </div>
-              {state.header.directorate && (
-                <div style={{ fontSize: `${Math.max(11, state.fontSize - 1)}px`, opacity: 0.9 }}>
-                  {localizeText(state.header.directorate)}
-                </div>
-              )}
-              <div
-                style={{
-                  fontSize: `${state.fontSize + 7}px`,
-                  fontWeight: 700,
-                  marginTop: '2px',
-                  color: isMinimalHeader ? colors.primary : colors.headerText,
-                  fontFamily: headingFont,
-                }}
-              >
-                {localizeText(state.header.institutionName)}
-              </div>
-              {isRoyalFrame && (
+              <div style={{ position: 'relative', zIndex: 2 }}>
+                {state.header.directorate && (
+                  <div style={{ fontSize: `${Math.max(11, state.fontSize - 1)}px`, opacity: 0.9 }}>
+                    {localizeText(state.header.directorate)}
+                  </div>
+                )}
                 <div
                   style={{
-                    width: '120px',
-                    height: '2px',
-                    backgroundColor: colors.accent,
-                    margin: '7px auto 4px auto',
-                    borderRadius: '2px',
+                    fontSize: `${state.fontSize + 7}px`,
+                    fontWeight: 700,
+                    marginTop: '2px',
+                    color: isMinimalHeader ? colors.primary : colors.headerText,
+                    fontFamily: headingFont,
                   }}
-                />
-              )}
-              <div
-                style={{
-                  fontSize: `${state.fontSize + 4}px`,
-                  fontWeight: 700,
-                  marginTop: '6px',
-                  color: isMinimalHeader ? colors.primary : colors.titleAccent,
-                }}
-              >
-                {localizeText(state.header.examTitle)}
+                >
+                  {localizeText(state.header.institutionName)}
+                </div>
+                {isRoyalFrame && (
+                  <div
+                    style={{
+                      width: '120px',
+                      height: '2px',
+                      backgroundColor: colors.accent,
+                      margin: '7px auto 4px auto',
+                      borderRadius: '2px',
+                    }}
+                  />
+                )}
+                <div
+                  style={{
+                    fontSize: `${state.fontSize + 4}px`,
+                    fontWeight: 700,
+                    marginTop: '6px',
+                    color: isMinimalHeader ? colors.primary : colors.titleAccent,
+                  }}
+                >
+                  {localizeText(state.header.examTitle)}
+                </div>
+                {renderMetadataStrip(!isMinimalHeader)}
               </div>
-              {renderMetadataStrip(!isMinimalHeader)}
             </div>
           ) : (
             <div
@@ -376,12 +406,19 @@ export const ExamScheduleSheet: React.FC<ExamScheduleSheetProps> = ({ state, she
               }}
             >
               {/* Start Logo */}
-              <div style={{ minWidth: state.logo.show && state.logo.dataUrl ? `${state.logo.size}px` : '0px' }}>
+              <div
+                style={{
+                  width: hasLogo ? `${logoSlotSize}px` : '0px',
+                  height: hasLogo ? `${logoSlotSize}px` : '0px',
+                  flexShrink: 0,
+                  position: 'relative',
+                }}
+              >
                 {(state.logo.position === 'right' || state.logo.position === 'both') && renderLogo()}
               </div>
 
               {/* Center Titles */}
-              <div style={{ flex: 1, textAlign: 'center' }}>
+              <div style={{ flex: 1, textAlign: 'center', position: 'relative', zIndex: 2 }}>
                 {state.header.directorate && (
                   <div style={{ fontSize: `${Math.max(11, state.fontSize - 1)}px`, opacity: 0.92 }}>
                     {localizeText(state.header.directorate)}
@@ -423,7 +460,14 @@ export const ExamScheduleSheet: React.FC<ExamScheduleSheetProps> = ({ state, she
               </div>
 
               {/* End Logo (for 'both' symmetry) */}
-              <div style={{ minWidth: state.logo.show && state.logo.dataUrl ? `${state.logo.size}px` : '0px' }}>
+              <div
+                style={{
+                  width: hasLogo ? `${logoSlotSize}px` : '0px',
+                  height: hasLogo ? `${logoSlotSize}px` : '0px',
+                  flexShrink: 0,
+                  position: 'relative',
+                }}
+              >
                 {state.logo.position === 'both' && renderLogo()}
               </div>
             </div>

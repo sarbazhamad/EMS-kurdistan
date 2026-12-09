@@ -79,7 +79,6 @@ export function exportProctoringCSV(state: ProctoringState, lang: AppLanguage = 
   const headers = [
     t.csvHeaders.day,
     t.csvHeaders.date,
-    t.csvHeaders.session,
     ...state.halls.map((h) => localizeBuiltInText(h.name, lang)),
   ];
 
@@ -99,7 +98,6 @@ export function exportProctoringCSV(state: ProctoringState, lang: AppLanguage = 
       return [
         dayTitle,
         day.date,
-        localizeBuiltInText(day.session, lang),
         ...hallCells,
       ];
     });
@@ -169,16 +167,13 @@ export function exportProctoringExcel(state: ProctoringState, lang: AppLanguage 
           <td style="background:${bg};padding:8px;border:1px solid #cbd5e1;text-align:center;">${esc(
         formatKurdishDate(day.date, lang)
       )}</td>
-          <td style="background:${bg};padding:8px;border:1px solid #cbd5e1;text-align:center;">${esc(
-        localizeBuiltInText(day.session, lang)
-      )}</td>
           ${hallCells}
         </tr>
       `;
     })
     .join('');
 
-  const colSpan = 3 + state.halls.length;
+  const colSpan = 2 + state.halls.length;
   const endAlign = dir === 'rtl' ? 'left' : 'right';
 
   const html = `
@@ -208,9 +203,6 @@ export function exportProctoringExcel(state: ProctoringState, lang: AppLanguage 
           )}</th>
           <th style="background:#0f1e38;color:#ffffff;padding:10px;border:1px solid #cbd5e1;">${esc(
             t.csvHeaders.date
-          )}</th>
-          <th style="background:#0f1e38;color:#ffffff;padding:10px;border:1px solid #cbd5e1;">${esc(
-            t.csvHeaders.session
           )}</th>
           ${hallHeaders}
         </tr>

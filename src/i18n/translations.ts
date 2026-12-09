@@ -29,15 +29,15 @@ export function getLanguageHtmlLang(lang: AppLanguage): string {
 
 const ckb: TranslationDictionary = {
   meta: {
-    appTitle: 'خشتەسازی تاقیکردنەوە | بەڕێوەبردنی چاودێری و فۆڕمەکان',
+    appTitle: 'سیستەمی بەڕێوەبردنی تاقیکردنەوەکان | چاودێری، خشتە و فۆڕمەکان',
     appDescription:
       'ئەپلیکەیشنی پیشەیی بۆ دابەشکردنی چاودێری هۆڵەکان، دروستکردنی خشتەی تاقیکردنەوەکان و چاپکردنی فۆڕمە فەرمییەکان بە دیزاینی ئامادە بۆ چاپی A4.',
     languageLabel: 'زمان',
     selectLanguage: 'هەڵبژاردنی زمان',
   },
   shell: {
-    brandTitle: 'خشتەسازی تاقیکردنەوە',
-    brandFallbackLetter: 'خ',
+    brandTitle: 'سیستەمی بەڕێوەبردنی تاقیکردنەوەکان',
+    brandFallbackLetter: 'س',
     iconAlt: 'ئایکۆنی بەرنامە',
     nav: {
       proctoring: 'خشتەی چاودێری هۆڵەکان',
@@ -53,7 +53,7 @@ const ckb: TranslationDictionary = {
       autoSaveNote: 'پاشەکەوتی خۆکار لە وێبگەڕدا',
     },
     splash: {
-      subtitle: 'ئامادەیی (زەند)ی وێژەیی — سیستەمی ڕێکخستنی تاقیکردنەوەکان',
+      subtitle: 'وەزارەتی پەروەردە — سیستەمی ڕێکخستنی تاقیکردنەوەکان',
       status: 'ئامادەکردنی داتاکان...',
     },
     pwa: {
@@ -446,10 +446,10 @@ const ckb: TranslationDictionary = {
       },
       'booklet-proctor': {
         letter: 'ب',
-        shortTitle: 'تیانووس بە چاودێر',
-        fullTitle: 'تۆماری وەرگرتن و پێدانی تیانووس بە مامۆستای چاودێر',
-        subtitle: 'ژماردن و واژۆکردنی دەفتەرە دابەشکراو و گەڕێندراوەکان لەگەڵ مامۆستایانی چاودێر',
-        badgeLabel: 'چاودێری هۆڵ',
+        shortTitle: 'تیانووس (لیژنەی ووردبینی)',
+        fullTitle: 'تۆماری وەرگرتن و پێدانی تیانووس بە مامۆستای بابەت لەلایەن لیژنەی ووردبینی',
+        subtitle: 'تۆمارکردنی وەرگرتن و پێدانی تیانووسی تاقیکردنەوەکان بە مامۆستای بابەت لەلایەن لیژنەی ووردبینییەوە',
+        badgeLabel: 'لیژنەی ووردبینی',
       },
       'booklet-teacher': {
         letter: 'ج',
@@ -478,6 +478,13 @@ const ckb: TranslationDictionary = {
         fullTitle: 'تۆماری وەرگرتنی پرسیارەکانی خولی یەکەم و خولی دووەم',
         subtitle: 'تۆمارکردنی کاتی ڕادەستکردنی پرسیاری تاقیکردنەوەکان بە لیژنە لەلایەن مامۆستایانەوە',
         badgeLabel: 'وەرگرتنی پرسیار',
+      },
+      cover: {
+        letter: 'ز',
+        shortTitle: 'بەرگ',
+        fullTitle: 'بەرگی فۆڕمەکانی تاقیکردنەوە',
+        subtitle: 'دروستکردنی بەرگی فەرمی بە شێوەی لاپەڕەی سپی و لۆگۆ بۆ فۆڕمەکان',
+        badgeLabel: 'بەرگ',
       },
     },
     cycles: ['خولی یەکەم', 'خولی دووەم', 'بەرایی', 'بەهارە'],
@@ -622,7 +629,7 @@ const ckb: TranslationDictionary = {
         customizedBadge: 'دەستکاریکراو بەجیا',
         fields: {
           sectorOrHall: 'کەرت یان هۆڵ',
-          studentFullName: 'ناوی سیانی خوێندکار',
+          studentFullName: 'ناوی خوێندکاری نەهاتوو',
           gradeSection: 'پۆل / بەش',
           subject: 'وانە',
           examDate: 'بەرواری تاقیکردنەوە',
@@ -704,15 +711,15 @@ const ckb: TranslationDictionary = {
 
 const badini: TranslationDictionary = {
   meta: {
-    appTitle: 'خشتەسازێ ئەزموونان | رێڤەبرنا چاڤدێری و فۆرمان',
+    appTitle: 'سیستەمێ رێڤەبرنا ئەزموونان | چاڤدێری، خشتە و فۆرم',
     appDescription:
       'ئەپلیکەیشنێ پیشەیی بۆ دابەشکرنا چاڤدێریا هۆلان، چێکرنا خشتەیێ ئەزموونان و چاپکرنا فۆرمێن فەرمی ب دیزاینێ ئامادە بۆ چاپا A4.',
     languageLabel: 'زمان',
     selectLanguage: 'هەلبژارتنا زمانی',
   },
   shell: {
-    brandTitle: 'خشتەسازێ ئەزموونان',
-    brandFallbackLetter: 'خ',
+    brandTitle: 'سیستەمێ رێڤەبرنا ئەزموونان',
+    brandFallbackLetter: 'س',
     iconAlt: 'ئایکۆنێ بەرنامەی',
     nav: {
       proctoring: 'خشتەیێ چاڤدێریا هۆلان',
@@ -728,7 +735,7 @@ const badini: TranslationDictionary = {
       autoSaveNote: 'پاشکەفتکرنا خۆکار د وێبگەڕێ دا',
     },
     splash: {
-      subtitle: 'ئامادەهیا (زەند) یا وێژەیی — سیستەمێ رێکخستنا ئەزموونان',
+      subtitle: 'وەزارەتا پەروەردێ — سیستەمێ رێکخستنا ئەزموونان',
       status: 'ئامادەکرنا داتایان...',
     },
     pwa: {
@@ -1121,10 +1128,10 @@ const badini: TranslationDictionary = {
       },
       'booklet-proctor': {
         letter: 'ب',
-        shortTitle: 'تیانووس بۆ چاڤدێری',
-        fullTitle: 'تۆمارا وەرگرتن و دانا تیانووسان بۆ مامۆستایێ چاڤدێر',
-        subtitle: 'هەژمارتن و ئیمزاکرنا دەفتەرێن دابەشکری و ڤەگەڕاندی دگەل مامۆستایێن چاڤدێر',
-        badgeLabel: 'چاڤدێریا هۆلێ',
+        shortTitle: 'تیانووس (لیژنا وردبینیێ)',
+        fullTitle: 'تۆمارا وەرگرتن و دانا تیانووسان بۆ مامۆستایێ بابەتی ژ لایێ لیژنا وردبینیێ ڤە',
+        subtitle: 'تۆمارکرنا وەرگرتن و دانا تیانووسێن ئەزموونان بۆ مامۆستایێ بابەتی ژ لایێ لیژنا وردبینیێ ڤە',
+        badgeLabel: 'لیژنا وردبینیێ',
       },
       'booklet-teacher': {
         letter: 'ج',
@@ -1153,6 +1160,13 @@ const badini: TranslationDictionary = {
         fullTitle: 'تۆمارا وەرگرتنا پسیارێن خولا ئێکێ و خولا دووێ',
         subtitle: 'تۆمارکرنا دەمێ رادەستکرنا پسیارێن ئەزموونان بۆ لیژنێ ژ لایێ مامۆستایان ڤە',
         badgeLabel: 'وەرگرتنا پسیاران',
+      },
+      cover: {
+        letter: 'ز',
+        shortTitle: 'بەرگ',
+        fullTitle: 'بەرگێ فۆرمێن ئەزموونان',
+        subtitle: 'چێکرنا بەرگێ فەرمی ب شێوازێ لاپەڕەیێ سپی و لۆگۆیی بۆ فۆرمان',
+        badgeLabel: 'بەرگ',
       },
     },
     cycles: ['خولا ئێکێ', 'خولا دووێ', 'بەرایی', 'بوهارە'],
@@ -1297,7 +1311,7 @@ const badini: TranslationDictionary = {
         customizedBadge: 'دەستکاریکری ب جودا',
         fields: {
           sectorOrHall: 'کەرت یان هۆل',
-          studentFullName: 'ناڤێ سێقۆلی یێ قوتابی',
+          studentFullName: 'ناڤێ قوتابیێ نەهاتی',
           gradeSection: 'پۆل / بەش',
           subject: 'وانە',
           examDate: 'رێککەفتێ ئەزموونێ',
@@ -1379,15 +1393,15 @@ const badini: TranslationDictionary = {
 
 const ar: TranslationDictionary = {
   meta: {
-    appTitle: 'منظم الامتحانات | إدارة المراقبة والجداول والنماذج',
+    appTitle: 'نظام إدارة الامتحانات | المراقبة والجداول والنماذج',
     appDescription:
       'تطبيق احترافي لتوزيع مراقبة القاعات، إنشاء جداول الامتحانات، وطباعة السجلات والنماذج الرسمية بتصميم جاهز للطباعة A4.',
     languageLabel: 'اللغة',
     selectLanguage: 'اختر اللغة',
   },
   shell: {
-    brandTitle: 'منظم الامتحانات',
-    brandFallbackLetter: 'م',
+    brandTitle: 'نظام إدارة الامتحانات',
+    brandFallbackLetter: 'ن',
     iconAlt: 'أيقونة التطبيق',
     nav: {
       proctoring: 'جدول مراقبة القاعات',
@@ -1403,7 +1417,7 @@ const ar: TranslationDictionary = {
       autoSaveNote: 'حفظ تلقائي في المتصفح',
     },
     splash: {
-      subtitle: 'ثانوية (زند) الأدبية — نظام إدارة الامتحانات',
+      subtitle: 'وزارة التربية — نظام إدارة الامتحانات',
       status: 'جاري تجهيز البيانات...',
     },
     pwa: {
@@ -1796,10 +1810,10 @@ const ar: TranslationDictionary = {
       },
       'booklet-proctor': {
         letter: 'ب',
-        shortTitle: 'تسليم الدفاتر للمراقب',
-        fullTitle: 'سجل تسليم واستلام الدفاتر الامتحانية لمدرس المراقبة',
-        subtitle: 'إحصاء وتوقيع الدفاتر الموزعة والمسترجعة مع المدرسين المراقبين',
-        badgeLabel: 'مراقبة القاعة',
+        shortTitle: 'الدفاتر (لجنة التدقيق)',
+        fullTitle: 'سجل استلام وتسليم الدفاتر الامتحانية لمدرس المادة من قبل لجنة التدقيق',
+        subtitle: 'توثيق تسليم واستلام الدفاتر الامتحانية مع مدرس المادة من قبل لجنة التدقيق',
+        badgeLabel: 'لجنة التدقيق',
       },
       'booklet-teacher': {
         letter: 'ج',
@@ -1828,6 +1842,13 @@ const ar: TranslationDictionary = {
         fullTitle: 'سجل استلام أسئلة الدور الأول والدور الثاني',
         subtitle: 'توثيق مواعيد تسليم أسئلة الامتحانات إلى اللجنة من قبل المدرسين',
         badgeLabel: 'استلام الأسئلة',
+      },
+      cover: {
+        letter: 'ز',
+        shortTitle: 'الغلاف',
+        fullTitle: 'غلاف الاستمارات الامتحانية',
+        subtitle: 'إنشاء غلاف رسمي أبيض مع الشعار للاستمارات الامتحانية',
+        badgeLabel: 'الغلاف',
       },
     },
     cycles: ['الدور الأول', 'الدور الثاني', 'التمهيدي', 'الربيعي'],
@@ -1972,7 +1993,7 @@ const ar: TranslationDictionary = {
         customizedBadge: 'معدّل بشكل مستقل',
         fields: {
           sectorOrHall: 'القطاع أو القاعة',
-          studentFullName: 'اسم الطالب الثلاثي',
+          studentFullName: 'اسم الطالب الغائب',
           gradeSection: 'الصف / الشعبة',
           subject: 'المادة',
           examDate: 'تاريخ الامتحان',
@@ -2054,14 +2075,14 @@ const ar: TranslationDictionary = {
 
 const en: TranslationDictionary = {
   meta: {
-    appTitle: 'Exam Scheduler | Proctoring, Timetables & Official Forms',
+    appTitle: 'Examination Management System | Proctoring, Timetables & Forms',
     appDescription:
       'Professional school examination platform for fair proctor scheduling, A4 exam timetables, and official printable examination forms.',
     languageLabel: 'Language',
     selectLanguage: 'Select Language',
   },
   shell: {
-    brandTitle: 'Exam Scheduler',
+    brandTitle: 'Examination Management System',
     brandFallbackLetter: 'E',
     iconAlt: 'Application Icon',
     nav: {
@@ -2078,7 +2099,7 @@ const en: TranslationDictionary = {
       autoSaveNote: 'Auto-saved in browser',
     },
     splash: {
-      subtitle: 'Zand Literary High School — Examination Management System',
+      subtitle: 'Ministry of Education — Examination Management System',
       status: 'Preparing workspace...',
     },
     pwa: {
@@ -2471,10 +2492,10 @@ const en: TranslationDictionary = {
       },
       'booklet-proctor': {
         letter: 'B',
-        shortTitle: 'Proctor Booklets',
-        fullTitle: 'Proctor Exam Booklet Handover & Return Log',
-        subtitle: 'Counting and signing distributed and returned exam booklets with hall proctors',
-        badgeLabel: 'Hall Proctors',
+        shortTitle: 'Booklets (Audit Committee)',
+        fullTitle: 'Subject Teacher Booklet Handover & Return Log by Audit Committee',
+        subtitle: 'Issuing and collecting exam booklets with subject teachers by the audit committee',
+        badgeLabel: 'Audit Handover',
       },
       'booklet-teacher': {
         letter: 'C',
@@ -2503,6 +2524,13 @@ const en: TranslationDictionary = {
         fullTitle: 'First & Second Round Exam Questions Receipt Log',
         subtitle: 'Recording submission dates of examination question papers from teachers to the committee',
         badgeLabel: 'Questions Log',
+      },
+      cover: {
+        letter: 'G',
+        shortTitle: 'Cover',
+        fullTitle: 'Exam Forms Cover Page',
+        subtitle: 'Create a clean white official cover page with school logo for any form',
+        badgeLabel: 'Cover',
       },
     },
     cycles: ['First Round', 'Second Round', 'Preliminary', 'Spring'],
@@ -2647,7 +2675,7 @@ const en: TranslationDictionary = {
         customizedBadge: 'Customized',
         fields: {
           sectorOrHall: 'Sector / Hall',
-          studentFullName: 'Student Full Name',
+          studentFullName: 'Absent Student Name',
           gradeSection: 'Grade / Section',
           subject: 'Subject',
           examDate: 'Exam Date',
@@ -2813,7 +2841,7 @@ export const LOCALIZED_DEFAULTS: Record<AppLanguage, LocalizedDefaults> = {
     absencesRep: 'م. هێمن قادر احمد',
     questionsReceiver: 'م. ئارام قادر حسێن (ئەندامی لیژنە)',
     auditNote: 'تێبینی: هەر جیاوازییەک لە نمرەدا پێویستە لەلایەن لیژنەی ووردبینییەوە واژۆ بکرێت و بنێردرێت بۆ کارگێڕی.',
-    bookletProctorNote: 'چاودێر بەرپرسە لە تەواوی ژمارەی تیانووسە وەرگیراوەکان تا ڕادەستکردنەوەی بە لیژنەی تاقیکردنەوەکان.',
+    bookletProctorNote: 'مامۆستای بابەت بەرپرسە لە تەواوی ژمارەی تیانووسە وەرگیراوەکان تا ڕادەستکردنەوەیان بە لیژنەی ووردبینی.',
     bookletTeacherNote: 'پێویستە مامۆستای بابەت دوای پشکنین تەواوی تیانووسەکان بە ڕێکی و لە کاتی دیاریکراودا بگەڕێنێتەوە.',
     absencesNote: 'ئەم تۆمارە ڕۆژانە لەلایەن چاودێری کەرت پڕدەکرێتەوە و ڕادەستی لیژنەی تاقیکردنەوە دەکرێت.',
     dailyHandoverNote: 'هەموو تیانووس و پرسیارە زیادەکان لە کۆتایی تاقیکردنەوەدا دەگەڕێنرێنەوە بۆ لیژنەی تاقیکردنەوەکان.',
@@ -2868,7 +2896,7 @@ export const LOCALIZED_DEFAULTS: Record<AppLanguage, LocalizedDefaults> = {
     absencesRep: 'م. هێمن قادر احمد',
     questionsReceiver: 'م. ئارام قادر حسێن (ئەندامێ لیژنێ)',
     auditNote: 'تێبینی: هەر جیاوازیەک د نمرەیان دا پێدڤییە ژ لایێ لیژنا وردبینیێ ڤە بهێتە ئیمزاکرن و بۆ کارگێریێ بهێتە هنارتن.',
-    bookletProctorNote: 'چاڤدێر بەرپرسە ژ تەمامیا هەژمارا تیانووسێن وەرگرتی هەتا رادەستکرنەڤەیا وان بۆ لیژنا ئەزموونان.',
+    bookletProctorNote: 'مامۆستایێ بابەتی بەرپرسە ژ تەمامیا هەژمارا تیانووسێن وەرگرتی هەتا رادەستکرنەڤەیا وان بۆ لیژنا وردبینیێ.',
     bookletTeacherNote: 'پێدڤییە مامۆستایێ بابەتی پشتی سەحکرنێ هەمی تیانووسان ب رێکوپێکی و د دەمێ دیارکری دا ڤەگەڕینیت.',
     absencesNote: 'ئەڤ تۆمارە رۆژانە ژ لایێ چاڤدێرێ کەرتی دهێتە پڕکرن و رادەستی لیژنا ئەزموونان دهێتە کرن.',
     dailyHandoverNote: 'هەمی تیانووس و پسیارێن زێدە ل دووماهیا ئەزموونێ بۆ لیژنا ئەزموونان دهێنە ڤەگەڕاندن.',
@@ -2923,7 +2951,7 @@ export const LOCALIZED_DEFAULTS: Record<AppLanguage, LocalizedDefaults> = {
     absencesRep: 'أ. هيمن قادر أحمد',
     questionsReceiver: 'أ. آرام قادر حسين (عضو اللجنة)',
     auditNote: 'ملاحظة: أي فرق في الدرجات يجب توقيعه من قبل لجنة التدقيق وإرساله إلى الإدارة.',
-    bookletProctorNote: 'المراقب مسؤول عن كامل عدد الدفاتر المستلمة لحين إعادتها إلى اللجنة الامتحانية.',
+    bookletProctorNote: 'مدرس المادة مسؤول عن كامل عدد الدفاتر المستلمة لحين إعادتها إلى لجنة التدقيق.',
     bookletTeacherNote: 'يجب على مدرس المادة إعادة جميع الدفاتر بعد التصحيح مرتبةً وفي الموعد المحدد.',
     absencesNote: 'يُملأ هذا السجل يومياً من قبل مراقب القطاع ويُسلّم إلى اللجنة الامتحانية.',
     dailyHandoverNote: 'تُعاد جميع الدفاتر والأسئلة الفائضة عند انتهاء الامتحان إلى اللجنة الامتحانية.',
@@ -2978,7 +3006,7 @@ export const LOCALIZED_DEFAULTS: Record<AppLanguage, LocalizedDefaults> = {
     absencesRep: 'Mr. Hemen Qadir Ahmed',
     questionsReceiver: 'Mr. Aram Qadir Hussein (Committee)',
     auditNote: 'Note: Any score discrepancy must be signed by the audit committee and submitted to administration.',
-    bookletProctorNote: 'Proctors are responsible for all issued booklets until returned and signed off by the exam committee.',
+    bookletProctorNote: 'Subject teachers are responsible for all issued booklets until returned and signed off by the audit committee.',
     bookletTeacherNote: 'Subject teachers must return all graded booklets in order by the specified deadline.',
     absencesNote: 'This register is filled daily by the sector proctor and submitted to the exam committee.',
     dailyHandoverNote: 'All surplus booklets and question papers must be returned to the exam committee at the end of the exam.',

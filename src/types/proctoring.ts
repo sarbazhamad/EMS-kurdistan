@@ -1,4 +1,5 @@
 import { SheetFontFamily } from '../utils/fontRegistry';
+import { ExamLogoConfig } from './examSchedule';
 
 export interface ProctoringHeader {
   directorate: string;
@@ -50,6 +51,7 @@ export interface ProctoringState {
   paperSize?: 'A4' | 'A3';
   noRepeatInSameHall?: boolean;
   fontFamily?: SheetFontFamily;
+  logo?: ExamLogoConfig;
 }
 
 export type ConflictType = 'double-booked' | 'absent-day' | 'over-limit' | 'repeat-hall';

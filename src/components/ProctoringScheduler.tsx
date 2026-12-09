@@ -19,12 +19,14 @@ import {
   Search,
   Shuffle,
   Trash2,
+  Upload,
   UserPlus,
   Users,
   X,
 } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { createInitialProctoringState } from '../data/sampleData';
+import { LogoPosition } from '../types/examSchedule';
 import { ExamDay, ExamHall, ProctoringState, Teacher } from '../types/proctoring';
 import { analyzeSchedule, generateFairSchedule } from '../utils/proctoringAlgorithm';
 import {
@@ -37,6 +39,7 @@ import {
   getWeekday,
 } from '../utils/exportHelpers';
 import { resolveFontStacks } from '../utils/fontRegistry';
+import { AnchoredLogo, LogoSizeControl } from './AnchoredLogo';
 import { FontPickerControl } from './FontPickerControl';
 
 const STORAGE_KEY = 'zend_proctoring_scheduler_v2';
@@ -68,6 +71,7 @@ export const ProctoringScheduler: React.FC = () => {
   const [isExportingPng, setIsExportingPng] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const sheetRef = useRef<HTMLDivElement | null>(null);
+  const logoUploadRef = useRef<HTMLInputElement | null>(null);
   const [generationWarnings, setGenerationWarnings] = useState<string[]>([]);
   const [teacherSearch, setTeacherSearch] = useState('');
   const [singleTeacherName, setSingleTeacherName] = useState('');
@@ -157,6 +161,52 @@ export const ProctoringScheduler: React.FC = () => {
   const showToast = (msg: string) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(null), 2800);
+  };
+
+  const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : null;
+      if (!dataUrl) return;
+      setState((prev) => ({
+        ...prev,
+        logo: {
+          dataUrl,
+          show: true,
+          position: prev.logo?.position ?? 'right',
+          size: prev.logo?.size ?? 58,
+        },
+      }));
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleImportLogo = () => {
+    try {
+      const schedRaw = localStorage.getItem('zend_exam_schedule_builder_v1');
+      const formsRaw = localStorage.getItem('zend_exam_forms_v2');
+      const schedParsed = schedRaw ? (JSON.parse(schedRaw) as { logo?: { dataUrl?: string | null; position?: LogoPosition; size?: number } }) : null;
+      const formsParsed = formsRaw ? (JSON.parse(formsRaw) as { logo?: { dataUrl?: string | null; position?: LogoPosition; size?: number } }) : null;
+      const source = schedParsed?.logo?.dataUrl ? schedParsed.logo : formsParsed?.logo?.dataUrl ? formsParsed.logo : null;
+      if (!source?.dataUrl) {
+        showToast(t.examForms.headerEditor.logoTitle);
+        return;
+      }
+      setState((prev) => ({
+        ...prev,
+        logo: {
+          dataUrl: source.dataUrl ?? null,
+          show: true,
+          position: source.position ?? prev.logo?.position ?? 'right',
+          size: source.size ?? prev.logo?.size ?? 58,
+        },
+      }));
+    } catch {
+      // Ignore parse errors
+    }
   };
 
   const noRepeatInSameHall = state.noRepeatInSameHall ?? true;
@@ -983,60 +1033,89 @@ export const ProctoringScheduler: React.FC = () => {
             }`}
           >
             {/* Official Header */}
-            <div className={`border-b-2 border-[#0f1e38] ${isExporting ? 'pb-3 mb-3' : 'pb-4 mb-5 print:pb-2.5 print:mb-3'}`}>
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-start">
-                <div className="space-y-0.5">
-                  <p className="text-sm font-semibold text-slate-700 print:text-xs">
-                    {localizeText(state.header.directorate) || t.proctoring.printSection.directorateFallback}
-                  </p>
-                  <h2
-                    style={{ fontFamily: headingFont }}
-                    className="text-xl sm:text-2xl font-bold text-[#0f1e38] print:text-lg"
-                  >
-                    {localizeText(state.header.schoolName) || t.proctoring.printSection.schoolFallback}
-                  </h2>
-                </div>
+            <div className={`relative overflow-visible border-b-2 border-[#0f1e38] ${isExporting ? 'pb-3 mb-3' : 'pb-4 mb-5 print:pb-2.5 print:mb-3'}`}>
+              {(() => {
+                const hasLogo = Boolean(state.logo?.show && state.logo?.dataUrl);
+                const logoPos = state.logo?.position ?? 'right';
+                const logoSize = Math.max(16, Math.min(220, state.logo?.size ?? 58));
+                const renderProctorLogo = () =>
+                  hasLogo && state.logo?.dataUrl ? (
+                    <AnchoredLogo
+                      src={state.logo.dataUrl}
+                      alt={t.examForms.headerEditor.logoTitle}
+                      size={logoSize}
+                      slotSize={54}
+                      borderRadius="6px"
+                    />
+                  ) : null;
 
-                <div className="text-center">
-                  <h1
-                    style={{ fontFamily: headingFont }}
-                    className="text-lg sm:text-xl font-bold text-[#0f1e38] print:text-base"
-                  >
-                    {localizeText(state.header.examType)}
-                  </h1>
-                  <p className="text-xs sm:text-sm font-semibold text-amber-700 mt-0.5 print:text-xs">
-                    {selectedDayObj ? (
-                      <>
-                        {t.proctoring.printSection.singleDayBadgePrefix}{' '}
-                        {selectedDayObj.date
-                          ? getWeekday(selectedDayObj.date, lang) || localizeText(selectedDayObj.title)
-                          : localizeText(selectedDayObj.title)}{' '}
-                        {selectedDayObj.date ? `(${formatKurdishDate(selectedDayObj.date, lang)})` : ''}
-                      </>
-                    ) : (
-                      t.shell.nav.proctoring
-                    )}
-                  </p>
-                </div>
+                return (
+                  <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-start">
+                    <div className="flex items-center gap-3">
+                      {hasLogo && (logoPos === 'right' || logoPos === 'both') && renderProctorLogo()}
+                      <div className="relative z-[2] space-y-0.5">
+                        <p className="text-sm font-semibold text-slate-700 print:text-xs">
+                          {localizeText(state.header.directorate) || t.proctoring.printSection.directorateFallback}
+                        </p>
+                        <h2
+                          style={{ fontFamily: headingFont }}
+                          className="text-xl sm:text-2xl font-bold text-[#0f1e38] print:text-lg"
+                        >
+                          {localizeText(state.header.schoolName) || t.proctoring.printSection.schoolFallback}
+                        </h2>
+                      </div>
+                    </div>
 
-                <div className="text-center sm:text-end space-y-0.5 text-xs sm:text-sm text-slate-700 print:text-xs">
-                  <p>
-                    {t.proctoring.printSection.academicYearPrefix}{' '}
-                    <strong className="text-slate-900 tabular-nums">
-                      {localizeText(state.header.academicYear)}
-                    </strong>
-                  </p>
-                  <p>
-                    {t.proctoring.quickStats.hallsAndProctors}:{' '}
-                    <strong className="text-slate-900 tabular-nums">
-                      {formatNum(state.halls.length)}
-                    </strong>
-                    <span className="ms-2 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
-                      {paperSize}
-                    </span>
-                  </p>
-                </div>
-              </div>
+                    <div className="text-center flex flex-col items-center">
+                      {hasLogo && logoPos === 'center' && (
+                        <div className="mb-1.5">{renderProctorLogo()}</div>
+                      )}
+                      <div className="relative z-[2]">
+                        <h1
+                          style={{ fontFamily: headingFont }}
+                          className="text-lg sm:text-xl font-bold text-[#0f1e38] print:text-base"
+                        >
+                          {localizeText(state.header.examType)}
+                        </h1>
+                        <p className="text-xs sm:text-sm font-semibold text-amber-700 mt-0.5 print:text-xs">
+                          {selectedDayObj ? (
+                            <>
+                              {t.proctoring.printSection.singleDayBadgePrefix}{' '}
+                              {selectedDayObj.date
+                                ? getWeekday(selectedDayObj.date, lang) || localizeText(selectedDayObj.title)
+                                : localizeText(selectedDayObj.title)}{' '}
+                              {selectedDayObj.date ? `(${formatKurdishDate(selectedDayObj.date, lang)})` : ''}
+                            </>
+                          ) : (
+                            t.shell.nav.proctoring
+                          )}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <div className="relative z-[2] text-center sm:text-end space-y-0.5 text-xs sm:text-sm text-slate-700 print:text-xs">
+                        <p>
+                          {t.proctoring.printSection.academicYearPrefix}{' '}
+                          <strong className="text-slate-900 tabular-nums">
+                            {localizeText(state.header.academicYear)}
+                          </strong>
+                        </p>
+                        <p>
+                          {t.proctoring.quickStats.hallsAndProctors}:{' '}
+                          <strong className="text-slate-900 tabular-nums">
+                            {formatNum(state.halls.length)}
+                          </strong>
+                          <span className="ms-2 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
+                            {paperSize}
+                          </span>
+                        </p>
+                      </div>
+                      {hasLogo && logoPos === 'both' && renderProctorLogo()}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Proctoring Matrix Table */}
@@ -1056,9 +1135,6 @@ export const ProctoringScheduler: React.FC = () => {
                   <tr className="bg-[#0f1e38] text-white">
                     <th className="border border-slate-300 px-2.5 py-2 text-center font-semibold whitespace-nowrap">
                       {t.proctoring.printSection.dayCol} &amp; {t.proctoring.printSection.dateCol}
-                    </th>
-                    <th className="border border-slate-300 px-2 py-2 text-center font-semibold whitespace-nowrap">
-                      {t.proctoring.printSection.timeCol}
                     </th>
                     {state.halls.map((hall) => (
                       <th
@@ -1134,14 +1210,6 @@ export const ProctoringScheduler: React.FC = () => {
                               <span>{t.common.offDay}</span>
                             </button>
                           </div>
-                        </td>
-
-                        <td
-                          className={`border border-slate-300 text-center align-middle text-xs text-slate-700 whitespace-nowrap tabular-nums ${
-                            isExporting ? 'px-2 py-1.5' : 'px-2.5 py-2.5 print:px-1.5 print:py-1 print:text-[10px]'
-                          }`}
-                        >
-                          {localizeText(day.session)}
                         </td>
 
                         {state.halls.map((hall) => {
@@ -1602,6 +1670,138 @@ export const ProctoringScheduler: React.FC = () => {
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#0f1e38] focus:outline-none"
                 />
               </div>
+
+              {/* Optional School Logo for Proctoring Header */}
+              <div className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 pb-2">
+                  <span className="text-xs font-bold text-[#0f1e38]">
+                    {t.examForms.headerEditor.logoTitle}
+                  </span>
+                  <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(state.logo?.show)}
+                      onChange={(e) =>
+                        setState((prev) => ({
+                          ...prev,
+                          logo: {
+                            dataUrl: prev.logo?.dataUrl ?? null,
+                            show: e.target.checked,
+                            position: prev.logo?.position ?? 'right',
+                            size: prev.logo?.size ?? 58,
+                          },
+                        }))
+                      }
+                      className="h-4 w-4 rounded border-slate-300 accent-[#0f1e38]"
+                    />
+                    <span>{t.examForms.headerEditor.showLogo}</span>
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => logoUploadRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#0f1e38] px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    {t.common.uploadLogo}
+                  </button>
+                  <input
+                    ref={logoUploadRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleLogoFileChange}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleImportLogo}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    {t.shell.nav.examSchedule}
+                  </button>
+                  {state.logo?.dataUrl && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setState((prev) => ({
+                          ...prev,
+                          logo: {
+                            dataUrl: null,
+                            show: false,
+                            position: prev.logo?.position ?? 'right',
+                            size: prev.logo?.size ?? 58,
+                          },
+                        }))
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      {t.common.removeLogo}
+                    </button>
+                  )}
+                </div>
+
+                {state.logo?.dataUrl && (
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-1">
+                    <img
+                      src={state.logo.dataUrl}
+                      alt={t.examForms.headerEditor.logoTitle}
+                      className="h-12 w-12 rounded-md border border-slate-200 bg-white object-contain p-0.5 shrink-0"
+                    />
+                    <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          {t.examForms.headerEditor.logoPosition}:
+                        </label>
+                        <select
+                          value={state.logo.position ?? 'right'}
+                          onChange={(e) =>
+                            setState((prev) => ({
+                              ...prev,
+                              logo: {
+                                dataUrl: prev.logo?.dataUrl ?? null,
+                                show: prev.logo?.show ?? true,
+                                position: e.target.value as LogoPosition,
+                                size: prev.logo?.size ?? 58,
+                              },
+                            }))
+                          }
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-[#0f1e38] focus:outline-none"
+                        >
+                          <option value="right">{t.examForms.headerEditor.logoRight}</option>
+                          <option value="center">{t.examForms.headerEditor.logoCenter}</option>
+                          <option value="both">{t.examForms.headerEditor.logoBoth}</option>
+                        </select>
+                      </div>
+                      <div>
+                        <LogoSizeControl
+                          label={t.examForms.headerEditor.logoSize}
+                          value={state.logo.size ?? 58}
+                          min={16}
+                          max={220}
+                          defaultSize={58}
+                          formattedValue={formatNum(state.logo.size ?? 58)}
+                          accentClass="accent-[#0f1e38]"
+                          onChange={(nextSize) =>
+                            setState((prev) => ({
+                              ...prev,
+                              logo: {
+                                dataUrl: prev.logo?.dataUrl ?? null,
+                                show: prev.logo?.show ?? true,
+                                position: prev.logo?.position ?? 'right',
+                                size: nextSize,
+                              },
+                            }))
+                          }
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
@@ -1856,7 +2056,7 @@ export const ProctoringScheduler: React.FC = () => {
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <div>
                       <label className="block text-[11px] font-medium text-slate-500 mb-1">
                         {t.common.day}
@@ -1902,26 +2102,6 @@ export const ProctoringScheduler: React.FC = () => {
                           }));
                         }}
                         className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-xs tabular-nums focus:border-[#0f1e38] focus:outline-none disabled:bg-slate-100"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                        {t.proctoring.printSection.timeCol}
-                      </label>
-                      <input
-                        type="text"
-                        value={day.session}
-                        disabled={day.isOff}
-                        onChange={(e) =>
-                          setState((prev) => ({
-                            ...prev,
-                            days: prev.days.map((d) =>
-                              d.id === day.id ? { ...d, session: e.target.value } : d
-                            ),
-                          }))
-                        }
-                        className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-[#0f1e38] focus:outline-none disabled:bg-slate-100"
                       />
                     </div>
 

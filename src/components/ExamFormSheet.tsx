@@ -17,6 +17,7 @@ import {
 import { ProctoringState } from '../types/proctoring';
 import { formatKurdishDate, getWeekday } from '../utils/exportHelpers';
 import { resolveFontStacks } from '../utils/fontRegistry';
+import { AnchoredLogo } from './AnchoredLogo';
 
 interface ExamFormSheetProps {
   state: ExamFormsState;
@@ -130,23 +131,20 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
 
   const renderLogo = () => {
     if (!state.logo?.show || !state.logo?.dataUrl) return null;
-    const sz = state.logo.size || 58;
+    const sz = Math.max(16, Math.min(240, state.logo.size || 58));
     const isLightHeader =
       palette.headerBg.toLowerCase() === '#ffffff' ||
       palette.headerBg.toLowerCase() === '#fff';
+    const showLightBacking = !isLightHeader && sz <= 72;
     return (
-      <img
+      <AnchoredLogo
         src={state.logo.dataUrl}
         alt={t.examForms.headerEditor.logoTitle}
-        style={{
-          width: `${sz}px`,
-          height: `${sz}px`,
-          objectFit: 'contain',
-          borderRadius: '6px',
-          backgroundColor: isLightHeader ? 'transparent' : 'rgba(255,255,255,0.92)',
-          padding: isLightHeader ? '0px' : '2px',
-          flexShrink: 0,
-        }}
+        size={sz}
+        slotSize={54}
+        borderRadius="6px"
+        backgroundColor={showLightBacking ? 'rgba(255,255,255,0.92)' : 'transparent'}
+        padding={showLightBacking ? '2px' : '0px'}
       />
     );
   };
@@ -157,6 +155,9 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
   const renderOfficialHeader = (customTitle?: string, dayBadge?: string) => (
     <div
       style={{
+        position: 'relative',
+        overflow: 'visible',
+        zIndex: 2,
         backgroundColor: palette.headerBg,
         color: palette.headerText,
         borderBottom: `3px solid ${palette.accent}`,
@@ -175,7 +176,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
       {/* Start: Logo (if start/both) + Directorate & School */}
       <div
         style={{
-          flex: '0 0 30%',
+          flex: '0 0 32%',
           display: 'flex',
           alignItems: 'center',
           gap: '10px',
@@ -184,7 +185,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
         }}
       >
         {hasLogo && (logoPos === 'right' || logoPos === 'both') && renderLogo()}
-        <div>
+        <div style={{ position: 'relative', zIndex: 2, minWidth: 0 }}>
           <div style={{ fontWeight: 700 }}>
             {t.examForms.headerEditor.directorate}:{' '}
             {localizeText(state.header.directorate) || '................'}
@@ -210,6 +211,8 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
         {hasLogo && logoPos === 'center' && renderLogo()}
         <div
           style={{
+            position: 'relative',
+            zIndex: 2,
             fontSize: `${state.fontSize + 4.5}px`,
             fontWeight: 800,
             color: palette.subTitleColor,
@@ -221,6 +224,8 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
         </div>
         <div
           style={{
+            position: 'relative',
+            zIndex: 2,
             fontSize: `${Math.max(10, state.fontSize - 1)}px`,
             marginTop: '1px',
             opacity: 0.9,
@@ -233,7 +238,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
       {/* End: Exam Cycle & Academic Year + Logo (if both) */}
       <div
         style={{
-          flex: '0 0 27%',
+          flex: '0 0 28%',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'flex-end',
@@ -243,7 +248,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
           lineHeight: 1.75,
         }}
       >
-        <div>
+        <div style={{ position: 'relative', zIndex: 2, minWidth: 0 }}>
           <div>
             {t.examForms.headerEditor.examCycle}:{' '}
             <strong>{localizeText(state.header.examCycle)}</strong>
@@ -736,108 +741,275 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
             <span>{extra.absenceSubBadge}</span>
           </div>
 
-          <table
-            style={{
-              width: '100%',
-              borderCollapse: 'collapse',
-              fontSize: `${pageFontSize}px`,
-            }}
-          >
-            <thead style={{ display: 'table-header-group' }}>
-              <tr>
-                <th style={{ ...thStyle, minWidth: '85px' }}>{absFields.sectorOrHall}</th>
-                <th style={{ ...thStyle, minWidth: '165px' }}>{absFields.studentFullName}</th>
-                <th style={{ ...thStyle, minWidth: '90px' }}>{absFields.gradeSection}</th>
-                <th style={{ ...thStyle, minWidth: '90px' }}>{absFields.subject}</th>
-                <th style={{ ...thStyle, minWidth: '110px' }}>{absFields.examDate}</th>
-                <th style={{ ...thStyle, minWidth: '105px' }}>{absFields.absenceReason}</th>
-                <th style={{ ...thStyle, minWidth: '120px' }}>{absFields.sectorProctor}</th>
-                <th style={{ ...thStyle, minWidth: '80px' }}>{absFields.signature}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.rows.map((row, rIdx) => {
-                const rawRowHall = row.sectorOrHall.trim();
-                const rowHall = rawRowHall ? formatNum(localizeText(rawRowHall)) : hallName;
-                const resolvedProctor =
-                  row.sectorProctor.trim() ||
-                  (proctoring && (rawRowHall || rawHall || hallName) && row.examDate.trim()
-                    ? resolveProctorsForSectorAndDate(
-                        proctoring,
-                        row.examDate,
-                        rawRowHall || rawHall || hallName
-                      )
-                    : '');
-                const weekday = row.examDate ? getWeekday(row.examDate, lang) : '';
-                const dateText = row.examDate
-                  ? weekday
-                    ? `${weekday} · ${formatKurdishDate(row.examDate, lang)}`
-                    : formatKurdishDate(row.examDate, lang)
-                  : '';
+          {(() => {
+            const normRowDate = (raw: string) =>
+              raw
+                .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+                .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+                .trim();
 
-                return (
-                  <tr
-                    key={row.id}
-                    style={{
-                      backgroundColor: getRowBg('absences', row.id, rIdx),
-                      breakInside: 'avoid',
-                      pageBreakInside: 'avoid',
-                    }}
-                  >
-                    <td
-                      style={{
-                        ...pageCellStyle,
-                        ...getColBgStyle('absences', 0),
-                        fontWeight: 700,
-                        color: palette.primary,
-                      }}
-                    >
-                      {rowHall}
-                    </td>
-                    <td
-                      style={{
-                        ...pageCellStyle,
-                        ...getColBgStyle('absences', 1),
-                        fontWeight: 600,
-                      }}
-                    >
-                      {row.studentFullName}
-                    </td>
-                    <td style={{ ...pageCellStyle, ...getColBgStyle('absences', 2) }}>
-                      {formatNum(localizeText(row.gradeSection))}
-                    </td>
-                    <td style={{ ...pageCellStyle, ...getColBgStyle('absences', 3) }}>
-                      {row.subject}
-                    </td>
-                    <td
-                      style={{
-                        ...pageCellStyle,
-                        ...getColBgStyle('absences', 4),
-                        fontVariantNumeric: 'tabular-nums',
-                      }}
-                    >
-                      {dateText}
-                    </td>
-                    <td style={{ ...pageCellStyle, ...getColBgStyle('absences', 5) }}>
-                      {row.absenceReason}
-                    </td>
-                    <td
-                      style={{
-                        ...pageCellStyle,
-                        ...getColBgStyle('absences', 6),
-                        whiteSpace: 'pre-line',
-                      }}
-                    >
-                      {resolvedProctor}
-                    </td>
-                    <td style={{ ...pageCellStyle, ...getColBgStyle('absences', 7) }}>
-                      {row.signature}
-                    </td>
+            const dateSpans = page.rows.map((row, rIdx) => {
+              const dKey = normRowDate(row.examDate);
+              if (!dKey) return { isFirst: true, span: 1, isGroupEnd: true };
+              const prevKey = rIdx > 0 ? normRowDate(page.rows[rIdx - 1].examDate) : '';
+              const nextKey =
+                rIdx < page.rows.length - 1 ? normRowDate(page.rows[rIdx + 1].examDate) : '';
+              const isGroupEnd = nextKey !== dKey;
+              if (prevKey === dKey) {
+                return { isFirst: false, span: 0, isGroupEnd };
+              }
+              let span = 1;
+              for (let k = rIdx + 1; k < page.rows.length; k++) {
+                if (normRowDate(page.rows[k].examDate) === dKey) span++;
+                else break;
+              }
+              return { isFirst: true, span, isGroupEnd };
+            });
+
+            const hasMultiRowGroups = dateSpans.some((s) => s.span > 1);
+            const groupDividerBorder = hasMultiRowGroups
+              ? `2px solid ${palette.strongBorder}`
+              : `1px solid ${palette.border}`;
+
+            return (
+              <table
+                style={{
+                  width: '100%',
+                  borderCollapse: 'collapse',
+                  fontSize: `${pageFontSize}px`,
+                }}
+              >
+                <thead style={{ display: 'table-header-group' }}>
+                  <tr>
+                    <th style={{ ...thStyle, minWidth: '90px' }}>{absFields.gradeSection}</th>
+                    <th style={{ ...thStyle, minWidth: '95px' }}>{absFields.subject}</th>
+                    <th style={{ ...thStyle, minWidth: '110px' }}>{absFields.examDate}</th>
+                    <th style={{ ...thStyle, minWidth: '165px' }}>{absFields.studentFullName}</th>
+                    <th style={{ ...thStyle, minWidth: '105px' }}>{absFields.absenceReason}</th>
+                    <th style={{ ...thStyle, minWidth: '125px' }}>{absFields.sectorProctor}</th>
+                    <th style={{ ...thStyle, minWidth: '90px' }}>{absFields.signature}</th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                </thead>
+                <tbody>
+                  {page.rows.map((row, rIdx) => {
+                    const spanInfo = dateSpans[rIdx];
+                    const rowBottomBorder = spanInfo.isGroupEnd
+                      ? groupDividerBorder
+                      : `1px solid ${palette.border}`;
+
+                    const dayGroupRows = spanInfo.isFirst
+                      ? page.rows.slice(rIdx, rIdx + spanInfo.span)
+                      : [];
+
+                    const weekday = row.examDate ? getWeekday(row.examDate, lang) : '';
+                    const dateText = row.examDate
+                      ? weekday
+                        ? `${weekday} · ${formatKurdishDate(row.examDate, lang)}`
+                        : formatKurdishDate(row.examDate, lang)
+                      : '';
+
+                    const groupStudentLines = dayGroupRows
+                      .flatMap((gr) => gr.studentFullName.split('\n'))
+                      .map((s) => s.trim())
+                      .filter(Boolean);
+
+                    const groupReasonLines = dayGroupRows
+                      .flatMap((gr) => gr.absenceReason.split('\n'))
+                      .map((s) => s.trim())
+                      .filter(Boolean);
+
+                    const groupProctorLines = Array.from(
+                      new Set(
+                        dayGroupRows.flatMap((gr) => {
+                          const grRawHall = gr.sectorOrHall.trim();
+                          const rawProc =
+                            gr.sectorProctor.trim() ||
+                            (proctoring && (grRawHall || rawHall || hallName) && gr.examDate.trim()
+                              ? resolveProctorsForSectorAndDate(
+                                  proctoring,
+                                  gr.examDate,
+                                  grRawHall || rawHall || hallName
+                                )
+                              : '');
+                          return rawProc
+                            .split(/\n|\s*\/\s*/)
+                            .map((s) => s.trim())
+                            .filter(Boolean);
+                        })
+                      )
+                    );
+
+                    const groupSignatureLines = dayGroupRows
+                      .flatMap((gr) => gr.signature.split('\n'))
+                      .map((s) => s.trim())
+                      .filter(Boolean);
+
+                    return (
+                      <tr
+                        key={row.id}
+                        style={{
+                          backgroundColor: getRowBg('absences', row.id, rIdx),
+                          breakInside: 'avoid',
+                          pageBreakInside: 'avoid',
+                        }}
+                      >
+                        <td
+                          style={{
+                            ...pageCellStyle,
+                            ...getColBgStyle('absences', 0),
+                            fontWeight: 600,
+                            borderBottom: rowBottomBorder,
+                          }}
+                        >
+                          {formatNum(localizeText(row.gradeSection))}
+                        </td>
+                        <td
+                          style={{
+                            ...pageCellStyle,
+                            ...getColBgStyle('absences', 1),
+                            borderBottom: rowBottomBorder,
+                          }}
+                        >
+                          {row.subject}
+                        </td>
+                        {spanInfo.isFirst && (
+                          <td
+                            rowSpan={spanInfo.span}
+                            style={{
+                              ...pageCellStyle,
+                              ...getColBgStyle('absences', 2),
+                              fontVariantNumeric: 'tabular-nums',
+                              verticalAlign: 'middle',
+                              borderBottom: groupDividerBorder,
+                            }}
+                          >
+                            {dateText}
+                          </td>
+                        )}
+                        {spanInfo.isFirst && (
+                          <td
+                            rowSpan={spanInfo.span}
+                            style={{
+                              ...pageCellStyle,
+                              ...getColBgStyle('absences', 3),
+                              fontWeight: 600,
+                              verticalAlign: 'middle',
+                              lineHeight: 1.55,
+                              padding: '6px 8px',
+                              borderBottom: groupDividerBorder,
+                            }}
+                          >
+                            {groupStudentLines.length > 0 ? (
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: '3px',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                }}
+                              >
+                                {groupStudentLines.map((name, sIdx) => (
+                                  <div key={sIdx}>{name}</div>
+                                ))}
+                              </div>
+                            ) : null}
+                          </td>
+                        )}
+                        {spanInfo.isFirst && (
+                          <td
+                            rowSpan={spanInfo.span}
+                            style={{
+                              ...pageCellStyle,
+                              ...getColBgStyle('absences', 4),
+                              verticalAlign: 'middle',
+                              lineHeight: 1.55,
+                              padding: '6px 8px',
+                              borderBottom: groupDividerBorder,
+                            }}
+                          >
+                            {groupReasonLines.length > 0 ? (
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: '3px',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                }}
+                              >
+                                {groupReasonLines.map((reason, rLineIdx) => (
+                                  <div key={rLineIdx}>{reason}</div>
+                                ))}
+                              </div>
+                            ) : null}
+                          </td>
+                        )}
+                        {spanInfo.isFirst && (
+                          <td
+                            rowSpan={spanInfo.span}
+                            style={{
+                              ...pageCellStyle,
+                              ...getColBgStyle('absences', 5),
+                              verticalAlign: 'middle',
+                              lineHeight: 1.55,
+                              padding: '6px 8px',
+                              borderBottom: groupDividerBorder,
+                            }}
+                          >
+                            {groupProctorLines.length > 0 ? (
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: '3px',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                }}
+                              >
+                                {groupProctorLines.map((name, nIdx) => (
+                                  <div key={nIdx}>{name}</div>
+                                ))}
+                              </div>
+                            ) : null}
+                          </td>
+                        )}
+                        {spanInfo.isFirst && (
+                          <td
+                            rowSpan={spanInfo.span}
+                            style={{
+                              ...pageCellStyle,
+                              ...getColBgStyle('absences', 6),
+                              verticalAlign: 'middle',
+                              lineHeight: 1.55,
+                              padding: '6px 8px',
+                              borderBottom: groupDividerBorder,
+                            }}
+                          >
+                            {groupSignatureLines.length > 0 ? (
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: '3px',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                }}
+                              >
+                                {groupSignatureLines.map((line, sIdx) => (
+                                  <div key={sIdx}>{line}</div>
+                                ))}
+                              </div>
+                            ) : null}
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            );
+          })()}
 
           {(page.note || state.absences.note) && (
             <div style={{ marginTop: '10px' }}>
@@ -903,456 +1075,1267 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
     );
   }
 
-  const renderSingleFormBody = () => {
+  /* Form ز. بەرگی فۆڕمەکان — لاپەڕەی سپی فەرمی */
+  if (state.activeForm === 'cover') {
+    const c = state.cover;
+    const inkColor = c.accentColor || '#0f172a';
+    const coverLogoUrl = c.logoDataUrl;
+    const showCoverLogo = Boolean(c.showLogo && coverLogoUrl);
+    const coverLogoSize = Math.max(16, Math.min(280, c.logoSize || 88));
+    const academicYearRaw = localizeText(c.academicYear).trim();
+    const academicYearLabel = t.examForms.headerEditor.academicYear;
+    const academicYearDisplay = academicYearRaw
+      ? academicYearRaw.includes(academicYearLabel)
+        ? formatNum(academicYearRaw)
+        : `${academicYearLabel}: ${formatNum(academicYearRaw)}`
+      : '';
+
+    const renderCoverLogo = (slotSize = 84) => {
+      if (!showCoverLogo || !coverLogoUrl) return null;
+      return (
+        <AnchoredLogo
+          src={coverLogoUrl}
+          alt={t.examForms.headerEditor.logoTitle}
+          size={coverLogoSize}
+          slotSize={slotSize}
+          borderRadius="0px"
+        />
+      );
+    };
+
+    const outerPadding = state.orientation === 'landscape' ? '26px 34px' : '34px 36px';
+    const innerPadding =
+      c.borderStyle === 'double-classic'
+        ? state.orientation === 'landscape'
+          ? '26px 38px'
+          : '40px 38px'
+        : state.orientation === 'landscape'
+        ? '30px 40px'
+        : '44px 40px';
+
+    return (
+      <div
+        ref={sheetRef}
+        dir={dir}
+        className="print-only-sheet mx-auto"
+        style={{
+          position: 'relative',
+          overflow: 'hidden',
+          width: `${sheetWidth}px`,
+          height: `${sheetMinHeight}px`,
+          minHeight: `${sheetMinHeight}px`,
+          backgroundColor: '#ffffff',
+          color: inkColor,
+          padding: outerPadding,
+          fontFamily: fontStack,
+          boxSizing: 'border-box',
+          border:
+            c.borderStyle === 'double-classic'
+              ? `2.5px solid ${inkColor}`
+              : c.borderStyle === 'single'
+              ? `2px solid ${inkColor}`
+              : 'none',
+          display: 'flex',
+          flexDirection: 'column',
+          breakInside: 'avoid',
+          pageBreakInside: 'avoid',
+        }}
+      >
+        <div
+          style={{
+            flex: 1,
+            backgroundColor: '#ffffff',
+            border: c.borderStyle === 'double-classic' ? `1px solid ${inkColor}` : 'none',
+            padding: innerPadding,
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            textAlign: 'center',
+            boxSizing: 'border-box',
+          }}
+        >
+          {/* Top Header Hierarchy + Optional Top / Corner Logos */}
+          <div style={{ width: '100%' }}>
+            {showCoverLogo && c.logoPlacement === 'corners' ? (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  justifyContent: 'space-between',
+                  gap: '20px',
+                  width: '100%',
+                }}
+              >
+                <div style={{ flex: '0 0 auto' }}>
+                  {renderCoverLogo(84)}
+                </div>
+                <div
+                  style={{
+                    flex: 1,
+                    position: 'relative',
+                    zIndex: 2,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: '6px',
+                    paddingTop: '4px',
+                  }}
+                >
+                  {c.ministry.trim() && (
+                    <div
+                      style={{
+                        fontSize: `${state.fontSize + 5}px`,
+                        fontWeight: 800,
+                        fontFamily: headingFont,
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      {formatNum(localizeText(c.ministry))}
+                    </div>
+                  )}
+                  {c.generalDirectorate.trim() && (
+                    <div
+                      style={{
+                        fontSize: `${state.fontSize + 2.5}px`,
+                        fontWeight: 700,
+                        lineHeight: 1.55,
+                      }}
+                    >
+                      {formatNum(localizeText(c.generalDirectorate))}
+                    </div>
+                  )}
+                  {c.directorate.trim() && (
+                    <div
+                      style={{
+                        fontSize: `${state.fontSize + 2}px`,
+                        fontWeight: 700,
+                        lineHeight: 1.55,
+                      }}
+                    >
+                      {formatNum(localizeText(c.directorate))}
+                    </div>
+                  )}
+                  {c.schoolName.trim() && (
+                    <div
+                      style={{
+                        fontSize: `${state.fontSize + 3.5}px`,
+                        fontWeight: 800,
+                        marginTop: '2px',
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      {formatNum(localizeText(c.schoolName))}
+                    </div>
+                  )}
+                </div>
+                <div style={{ flex: '0 0 auto' }}>
+                  {renderCoverLogo(84)}
+                </div>
+              </div>
+            ) : (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '7px',
+                }}
+              >
+                {showCoverLogo && c.logoPlacement === 'top' && (
+                  <div style={{ marginBottom: '10px' }}>{renderCoverLogo(88)}</div>
+                )}
+                {c.ministry.trim() && (
+                  <div
+                    style={{
+                      position: 'relative',
+                      zIndex: 2,
+                      fontSize: `${state.fontSize + 5.5}px`,
+                      fontWeight: 800,
+                      fontFamily: headingFont,
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    {formatNum(localizeText(c.ministry))}
+                  </div>
+                )}
+                {c.generalDirectorate.trim() && (
+                  <div
+                    style={{
+                      position: 'relative',
+                      zIndex: 2,
+                      fontSize: `${state.fontSize + 3}px`,
+                      fontWeight: 700,
+                      lineHeight: 1.55,
+                    }}
+                  >
+                    {formatNum(localizeText(c.generalDirectorate))}
+                  </div>
+                )}
+                {c.directorate.trim() && (
+                  <div
+                    style={{
+                      position: 'relative',
+                      zIndex: 2,
+                      fontSize: `${state.fontSize + 2.5}px`,
+                      fontWeight: 700,
+                      lineHeight: 1.55,
+                    }}
+                  >
+                    {formatNum(localizeText(c.directorate))}
+                  </div>
+                )}
+                {c.schoolName.trim() && (
+                  <div
+                    style={{
+                      position: 'relative',
+                      zIndex: 2,
+                      fontSize: `${state.fontSize + 4}px`,
+                      fontWeight: 800,
+                      marginTop: '2px',
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    {formatNum(localizeText(c.schoolName))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {(c.ministry.trim() ||
+              c.generalDirectorate.trim() ||
+              c.directorate.trim() ||
+              c.schoolName.trim()) && (
+              <div
+                style={{
+                  width: '210px',
+                  height: '1.5px',
+                  backgroundColor: inkColor,
+                  opacity: 0.28,
+                  margin: '18px auto 0 auto',
+                }}
+              />
+            )}
+          </div>
+
+          {/* Center Focal Title */}
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '86%',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '16px',
+              margin: 'auto 0',
+            }}
+          >
+            {showCoverLogo && c.logoPlacement === 'above-title' && (
+              <div style={{ marginBottom: '6px' }}>{renderCoverLogo(88)}</div>
+            )}
+
+            {c.formName.trim() && (
+              <div
+                style={{
+                  position: 'relative',
+                  zIndex: 2,
+                  width: '100%',
+                  padding: state.orientation === 'landscape' ? '20px 32px' : '26px 32px',
+                  borderTop: `2px solid ${inkColor}`,
+                  borderBottom: `2px solid ${inkColor}`,
+                  fontSize: `${state.fontSize + (state.orientation === 'landscape' ? 13 : 15)}px`,
+                  fontWeight: 800,
+                  fontFamily: headingFont,
+                  lineHeight: 1.55,
+                  textWrap: 'balance',
+                  color: inkColor,
+                }}
+              >
+                {formatNum(localizeText(c.formName))}
+              </div>
+            )}
+
+            {c.subtitle.trim() && (
+              <div
+                style={{
+                  position: 'relative',
+                  zIndex: 2,
+                  fontSize: `${state.fontSize + 3.5}px`,
+                  fontWeight: 700,
+                  color: '#334155',
+                  lineHeight: 1.6,
+                }}
+              >
+                {formatNum(localizeText(c.subtitle))}
+              </div>
+            )}
+          </div>
+
+          {/* Bottom Academic Year & Optional Footer Note */}
+          <div
+            style={{
+              width: '100%',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '8px',
+            }}
+          >
+            {(academicYearDisplay || c.footerNote.trim()) && (
+              <div
+                style={{
+                  width: '150px',
+                  height: '1.5px',
+                  backgroundColor: inkColor,
+                  opacity: 0.25,
+                  marginBottom: '6px',
+                }}
+              />
+            )}
+            {academicYearDisplay && (
+              <div
+                style={{
+                  fontSize: `${state.fontSize + 4}px`,
+                  fontWeight: 800,
+                  fontVariantNumeric: 'tabular-nums',
+                  color: inkColor,
+                  lineHeight: 1.6,
+                }}
+              >
+                {academicYearDisplay}
+              </div>
+            )}
+            {c.footerNote.trim() && (
+              <div
+                style={{
+                  fontSize: `${state.fontSize + 1}px`,
+                  fontWeight: 600,
+                  color: '#475569',
+                  lineHeight: 1.65,
+                  whiteSpace: 'pre-line',
+                }}
+              >
+                {formatNum(localizeText(c.footerNote))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const estimateRowHeight = (cells: string[], colCharBudgets: number[]): number => {
+    const baseHeight = Math.max(
+      state.minBlankWriteHeight,
+      state.rowPadding * 2 + Math.ceil(state.fontSize * 1.75)
+    );
+    const widthFactor = state.orientation === 'portrait' ? 0.72 : 1;
+    let maxLines = 1;
+    cells.forEach((raw, i) => {
+      const text = (raw ?? '').trim();
+      if (!text) return;
+      const charBudget = Math.max(6, Math.round((colCharBudgets[i] ?? 16) * widthFactor));
+      const lines = text.split('\n').reduce((sum, part) => {
+        const len = part.trim().length;
+        return sum + Math.max(1, Math.ceil(len / charBudget));
+      }, 0);
+      if (lines > maxLines) maxLines = lines;
+    });
+    const textHeight = state.rowPadding * 2 + maxLines * Math.ceil(state.fontSize * 1.55);
+    return Math.max(baseHeight, textHeight) + 2;
+  };
+
+  const paginateRowsForA4 = <T,>(
+    rows: T[],
+    getCells: (row: T) => string[],
+    colCharBudgets: number[],
+    options: { hasNote: boolean; footerHeight: number; theadHeight: number }
+  ): Array<{ rows: T[]; startIndex: number }> => {
+    if (rows.length === 0) {
+      return [{ rows: [], startIndex: 0 }];
+    }
+
+    const pageUsableHeight = state.orientation === 'landscape' ? 695 : 1035;
+    const headerAndChrome = 108 + options.theadHeight + 32;
+    const regularBudget = Math.max(180, pageUsableHeight - headerAndChrome);
+    const reservedTail = (options.hasNote ? 54 : 0) + options.footerHeight + 22;
+    const lastPageBudget = Math.max(120, regularBudget - reservedTail);
+
+    const rowHeights = rows.map((r) => estimateRowHeight(getCells(r), colCharBudgets));
+
+    const chunks: Array<{ rows: T[]; heights: number[]; startIndex: number }> = [];
+    let currentRows: T[] = [];
+    let currentHeights: number[] = [];
+    let currentSum = 0;
+    let chunkStart = 0;
+
+    rows.forEach((row, idx) => {
+      const h = rowHeights[idx];
+      if (currentRows.length > 0 && currentSum + h > regularBudget) {
+        chunks.push({ rows: currentRows, heights: currentHeights, startIndex: chunkStart });
+        currentRows = [row];
+        currentHeights = [h];
+        currentSum = h;
+        chunkStart = idx;
+      } else {
+        currentRows.push(row);
+        currentHeights.push(h);
+        currentSum += h;
+      }
+    });
+
+    if (currentRows.length > 0) {
+      chunks.push({ rows: currentRows, heights: currentHeights, startIndex: chunkStart });
+    }
+
+    // Ensure the last page leaves enough vertical room for the note box and signature footer
+    while (chunks.length > 0) {
+      const last = chunks[chunks.length - 1];
+      const lastSum = last.heights.reduce((a, b) => a + b, 0);
+      if (lastSum <= lastPageBudget || last.rows.length <= 1) {
+        break;
+      }
+      const spilledRows: T[] = [];
+      const spilledHeights: number[] = [];
+      let runningSum = lastSum;
+      while (last.rows.length > 1 && runningSum > lastPageBudget) {
+        const poppedRow = last.rows.pop()!;
+        const poppedHeight = last.heights.pop()!;
+        spilledRows.unshift(poppedRow);
+        spilledHeights.unshift(poppedHeight);
+        runningSum -= poppedHeight;
+      }
+      if (spilledRows.length === 0) break;
+      chunks.push({
+        rows: spilledRows,
+        heights: spilledHeights,
+        startIndex: last.startIndex + last.rows.length,
+      });
+    }
+
+    return chunks.map(({ rows: chunkRows, startIndex }) => ({ rows: chunkRows, startIndex }));
+  };
+
+  const renderPaginatedStandardSheets = () => {
+    const isPortrait = state.orientation === 'portrait';
+
     switch (state.activeForm) {
       case 'audit': {
         const auditFields = t.examForms.forms.audit.fields;
-        return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            <table
+        const memberCount = state.audit.members.length + 1;
+        const colsPerRow = Math.min(4, Math.max(2, memberCount));
+        const memberGridRows = Math.ceil(memberCount / colsPerRow);
+        const auditFooterHeight = memberGridRows * 88 + 46;
+        const pages = paginateRowsForA4(
+          state.audit.rows,
+          (r) => [
+            r.subject,
+            r.gradeLevel,
+            r.auditorTeacher,
+            r.wrongQuestion,
+            r.wrongScore,
+            r.correctedScore,
+            r.errorType,
+            r.auditorSign,
+          ],
+          [16, 14, 18, 13, 10, 10, 16, 15],
+          {
+            hasNote: Boolean(state.audit.note),
+            footerHeight: auditFooterHeight,
+            theadHeight: isPortrait ? 58 : 50,
+          }
+        );
+
+        return pages.map((page, pageIdx) => {
+          const isLast = pageIdx === pages.length - 1;
+          const pageBadge =
+            pages.length > 1
+              ? `${localizeText(state.header.subHeaderNote)} · ${t.common.pageOf} ${formatNum(
+                  pageIdx + 1
+                )} ${t.common.from} ${formatNum(pages.length)}`
+              : undefined;
+          return (
+            <div
+              key={`audit_page_${pageIdx}`}
+              ref={pageIdx === 0 ? sheetRef : undefined}
+              dir={dir}
+              className="print-only-sheet mx-auto"
               style={{
-                width: '100%',
-                borderCollapse: 'collapse',
-                fontSize: `${state.fontSize}px`,
+                width: `${sheetWidth}px`,
+                minHeight: `${sheetMinHeight}px`,
+                backgroundColor: '#ffffff',
+                color: '#0f172a',
+                padding: '22px 26px',
+                fontFamily: fontStack,
+                boxSizing: 'border-box',
+                border: `2px solid ${palette.strongBorder}`,
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                pageBreakBefore: pageIdx > 0 ? 'always' : 'auto',
+                breakBefore: pageIdx > 0 ? 'page' : 'auto',
+                breakInside: 'avoid',
+                pageBreakInside: 'avoid',
               }}
             >
-              <thead>
-                <tr>
-                  <th style={{ ...thStyle, minWidth: '115px' }}>{auditFields.subject}</th>
-                  <th style={{ ...thStyle, minWidth: '105px' }}>{auditFields.gradeLevel}</th>
-                  <th style={{ ...thStyle, minWidth: '130px' }}>{auditFields.auditorTeacher}</th>
-                  <th style={{ ...thStyle, minWidth: '100px' }}>{auditFields.wrongQuestion}</th>
-                  <th style={{ ...thStyle, minWidth: '80px' }}>{auditFields.wrongScore}</th>
-                  <th style={{ ...thStyle, minWidth: '85px' }}>{auditFields.correctedScore}</th>
-                  <th style={{ ...thStyle, minWidth: '120px' }}>{auditFields.errorType}</th>
-                  <th style={{ ...thStyle, minWidth: '125px' }}>{auditFields.auditorSign}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {state.audit.rows.map((row, idx) => (
-                  <tr
-                    key={row.id}
-                    style={{ backgroundColor: getRowBg('audit', row.id, idx) }}
-                  >
-                    <td style={{ ...cellStyle, ...getColBgStyle('audit', 0), fontWeight: 600 }}>
-                      {row.subject}
-                    </td>
-                    <td style={{ ...cellStyle, ...getColBgStyle('audit', 1) }}>
-                      {row.gradeLevel}
-                    </td>
-                    <td style={{ ...cellStyle, ...getColBgStyle('audit', 2) }}>
-                      {row.auditorTeacher}
-                    </td>
-                    <td
-                      style={{
-                        ...cellStyle,
-                        ...getColBgStyle('audit', 3),
-                        fontVariantNumeric: 'tabular-nums',
-                      }}
-                    >
-                      {row.wrongQuestion}
-                    </td>
-                    <td
-                      style={{
-                        ...cellStyle,
-                        ...getColBgStyle('audit', 4),
-                        fontVariantNumeric: 'tabular-nums',
-                      }}
-                    >
-                      {row.wrongScore}
-                    </td>
-                    <td
-                      style={{
-                        ...cellStyle,
-                        ...getColBgStyle('audit', 5),
-                        fontVariantNumeric: 'tabular-nums',
-                        fontWeight: 700,
-                        color: palette.primary,
-                      }}
-                    >
-                      {row.correctedScore}
-                    </td>
-                    <td style={{ ...cellStyle, ...getColBgStyle('audit', 6) }}>
-                      {row.errorType}
-                    </td>
-                    <td style={{ ...cellStyle, ...getColBgStyle('audit', 7) }}>
-                      {row.auditorSign}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            {renderNoteBox(state.audit.note)}
-
-            <div style={{ borderTop: `1.5px solid ${palette.border}`, paddingTop: '12px' }}>
-              <div
-                style={{
-                  fontWeight: 700,
-                  color: palette.primary,
-                  marginBottom: '10px',
-                  fontSize: `${state.fontSize}px`,
-                }}
-              >
-                {t.examForms.sheet.committeeMembersTitle}
-              </div>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: `repeat(${Math.min(
-                    4,
-                    Math.max(2, state.audit.members.length + 1)
-                  )}, 1fr)`,
-                  gap: '12px',
-                }}
-              >
-                <div
-                  style={{
-                    border: `1.5px solid ${palette.accent}`,
-                    backgroundColor: palette.softBg,
-                    borderRadius: '6px',
-                    padding: '10px',
-                    minHeight: '76px',
-                    textAlign: 'center',
-                  }}
-                >
-                  <div style={{ fontWeight: 700, color: palette.primary, fontSize: '12px' }}>
-                    {localizeText(state.audit.chairName)}
-                  </div>
-                  <div style={{ marginTop: '28px', fontSize: '11px', color: '#475569' }}>
-                    {extra.nameAndSign}: ...........................
-                  </div>
-                </div>
-                {state.audit.members.map((member, i) => (
-                  <div
-                    key={i}
+              <div>
+                {renderOfficialHeader(undefined, pageBadge)}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  <table
                     style={{
-                      border: `1px solid ${palette.border}`,
-                      borderRadius: '6px',
-                      padding: '10px',
-                      minHeight: '76px',
-                      textAlign: 'center',
+                      width: '100%',
+                      borderCollapse: 'collapse',
+                      fontSize: `${state.fontSize}px`,
                     }}
                   >
-                    <div style={{ fontWeight: 700, color: palette.primary, fontSize: '12px' }}>
-                      {localizeText(member)}
+                    <thead style={{ display: 'table-header-group' }}>
+                      <tr>
+                        <th style={{ ...thStyle, minWidth: '115px' }}>{auditFields.subject}</th>
+                        <th style={{ ...thStyle, minWidth: '105px' }}>{auditFields.gradeLevel}</th>
+                        <th style={{ ...thStyle, minWidth: '130px' }}>
+                          {auditFields.auditorTeacher}
+                        </th>
+                        <th style={{ ...thStyle, minWidth: '100px' }}>
+                          {auditFields.wrongQuestion}
+                        </th>
+                        <th style={{ ...thStyle, minWidth: '80px' }}>{auditFields.wrongScore}</th>
+                        <th style={{ ...thStyle, minWidth: '85px' }}>
+                          {auditFields.correctedScore}
+                        </th>
+                        <th style={{ ...thStyle, minWidth: '120px' }}>{auditFields.errorType}</th>
+                        <th style={{ ...thStyle, minWidth: '125px' }}>{auditFields.auditorSign}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {page.rows.map((row, idx) => (
+                        <tr
+                          key={row.id}
+                          style={{
+                            backgroundColor: getRowBg('audit', row.id, page.startIndex + idx),
+                          }}
+                        >
+                          <td
+                            style={{ ...cellStyle, ...getColBgStyle('audit', 0), fontWeight: 600 }}
+                          >
+                            {row.subject}
+                          </td>
+                          <td style={{ ...cellStyle, ...getColBgStyle('audit', 1) }}>
+                            {row.gradeLevel}
+                          </td>
+                          <td style={{ ...cellStyle, ...getColBgStyle('audit', 2) }}>
+                            {row.auditorTeacher}
+                          </td>
+                          <td
+                            style={{
+                              ...cellStyle,
+                              ...getColBgStyle('audit', 3),
+                              fontVariantNumeric: 'tabular-nums',
+                            }}
+                          >
+                            {row.wrongQuestion}
+                          </td>
+                          <td
+                            style={{
+                              ...cellStyle,
+                              ...getColBgStyle('audit', 4),
+                              fontVariantNumeric: 'tabular-nums',
+                            }}
+                          >
+                            {row.wrongScore}
+                          </td>
+                          <td
+                            style={{
+                              ...cellStyle,
+                              ...getColBgStyle('audit', 5),
+                              fontVariantNumeric: 'tabular-nums',
+                              fontWeight: 700,
+                              color: palette.primary,
+                            }}
+                          >
+                            {row.correctedScore}
+                          </td>
+                          <td style={{ ...cellStyle, ...getColBgStyle('audit', 6) }}>
+                            {row.errorType}
+                          </td>
+                          <td style={{ ...cellStyle, ...getColBgStyle('audit', 7) }}>
+                            {row.auditorSign}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+
+                  {isLast && renderNoteBox(state.audit.note)}
+
+                  {isLast && (
+                    <div style={{ borderTop: `1.5px solid ${palette.border}`, paddingTop: '12px' }}>
+                      <div
+                        style={{
+                          fontWeight: 700,
+                          color: palette.primary,
+                          marginBottom: '10px',
+                          fontSize: `${state.fontSize}px`,
+                        }}
+                      >
+                        {t.examForms.sheet.committeeMembersTitle}
+                      </div>
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: `repeat(${colsPerRow}, 1fr)`,
+                          gap: '12px',
+                        }}
+                      >
+                        <div
+                          style={{
+                            border: `1.5px solid ${palette.accent}`,
+                            backgroundColor: palette.softBg,
+                            borderRadius: '6px',
+                            padding: '10px',
+                            minHeight: '76px',
+                            textAlign: 'center',
+                          }}
+                        >
+                          <div
+                            style={{ fontWeight: 700, color: palette.primary, fontSize: '12px' }}
+                          >
+                            {localizeText(state.audit.chairName)}
+                          </div>
+                          <div style={{ marginTop: '28px', fontSize: '11px', color: '#475569' }}>
+                            {extra.nameAndSign}: ...........................
+                          </div>
+                        </div>
+                        {state.audit.members.map((member, i) => (
+                          <div
+                            key={i}
+                            style={{
+                              border: `1px solid ${palette.border}`,
+                              borderRadius: '6px',
+                              padding: '10px',
+                              minHeight: '76px',
+                              textAlign: 'center',
+                            }}
+                          >
+                            <div
+                              style={{ fontWeight: 700, color: palette.primary, fontSize: '12px' }}
+                            >
+                              {localizeText(member)}
+                            </div>
+                            <div style={{ marginTop: '28px', fontSize: '11px', color: '#64748b' }}>
+                              {extra.nameAndSign}: ...........................
+                            </div>
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                    <div style={{ marginTop: '28px', fontSize: '11px', color: '#64748b' }}>
-                      {extra.nameAndSign}: ...........................
-                    </div>
-                  </div>
-                ))}
+                  )}
+                </div>
+              </div>
+
+              <div
+                style={{
+                  marginTop: '14px',
+                  paddingTop: '8px',
+                  borderTop: `1px solid ${palette.border}`,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontSize: '10px',
+                  color: '#64748b',
+                }}
+              >
+                <span>
+                  {t.examForms.sheet.autoRecordBadge} · A4
+                  {pages.length > 1
+                    ? ` (${t.common.pageOf} ${formatNum(pageIdx + 1)} ${t.common.from} ${formatNum(
+                        pages.length
+                      )})`
+                    : ''}
+                </span>
+                <span>{localizeText(state.header.schoolName)}</span>
               </div>
             </div>
-          </div>
-        );
+          );
+        });
       }
 
       case 'booklet-proctor': {
         const bpFields = t.examForms.forms.bookletProctor.fields;
-        return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            <table
+        const pages = paginateRowsForA4(
+          state.bookletProctor.rows,
+          (r) => [
+            r.subjectTeacherName,
+            r.subject,
+            r.grade,
+            r.givenBookletCount,
+            r.receiveDate,
+            r.receiverSign,
+            r.giverCommitteeName,
+            r.giverCommitteeSign,
+            r.returnedBookletCount,
+            r.returnDate,
+            r.returnReceiverSign,
+          ],
+          [14, 10, 10, 8, 11, 11, 14, 13, 8, 11, 11],
+          {
+            hasNote: Boolean(state.bookletProctor.note),
+            footerHeight: 118,
+            theadHeight: isPortrait ? 78 : 64,
+          }
+        );
+
+        return pages.map((page, pageIdx) => {
+          const isLast = pageIdx === pages.length - 1;
+          const pageBadge =
+            pages.length > 1
+              ? `${localizeText(state.header.subHeaderNote)} · ${t.common.pageOf} ${formatNum(
+                  pageIdx + 1
+                )} ${t.common.from} ${formatNum(pages.length)}`
+              : undefined;
+          return (
+            <div
+              key={`bp_page_${pageIdx}`}
+              ref={pageIdx === 0 ? sheetRef : undefined}
+              dir={dir}
+              className="print-only-sheet mx-auto"
               style={{
-                width: '100%',
-                borderCollapse: 'collapse',
-                fontSize: `${Math.max(10, state.fontSize - 0.5)}px`,
+                width: `${sheetWidth}px`,
+                minHeight: `${sheetMinHeight}px`,
+                backgroundColor: '#ffffff',
+                color: '#0f172a',
+                padding: '22px 26px',
+                fontFamily: fontStack,
+                boxSizing: 'border-box',
+                border: `2px solid ${palette.strongBorder}`,
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                pageBreakBefore: pageIdx > 0 ? 'always' : 'auto',
+                breakBefore: pageIdx > 0 ? 'page' : 'auto',
+                breakInside: 'avoid',
+                pageBreakInside: 'avoid',
               }}
             >
-              <thead>
-                <tr>
-                  <th style={{ ...thStyle, minWidth: '105px' }}>{bpFields.subjectTeacherName}</th>
-                  <th style={{ ...thStyle, minWidth: '78px' }}>{bpFields.subject}</th>
-                  <th style={{ ...thStyle, minWidth: '72px' }}>{bpFields.grade}</th>
-                  <th style={{ ...thStyle, minWidth: '62px' }}>{bpFields.givenBookletCount}</th>
-                  <th style={{ ...thStyle, minWidth: '82px' }}>{bpFields.receiveDate}</th>
-                  <th style={{ ...thStyle, minWidth: '82px' }}>{bpFields.receiverSign}</th>
-                  <th style={{ ...thStyle, minWidth: '110px' }}>{bpFields.giverCommitteeName}</th>
-                  <th style={{ ...thStyle, minWidth: '105px' }}>{bpFields.giverCommitteeSign}</th>
-                  <th style={{ ...thStyle, minWidth: '58px' }}>{bpFields.returnedBookletCount}</th>
-                  <th style={{ ...thStyle, minWidth: '82px' }}>{bpFields.returnDate}</th>
-                  <th style={{ ...thStyle, minWidth: '82px' }}>{bpFields.returnReceiverSign}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {state.bookletProctor.rows.map((row, idx) => (
-                  <tr
-                    key={row.id}
-                    style={{ backgroundColor: getRowBg('booklet-proctor', row.id, idx) }}
+              <div>
+                {renderOfficialHeader(undefined, pageBadge)}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  <table
+                    style={{
+                      width: '100%',
+                      borderCollapse: 'collapse',
+                      fontSize: `${Math.max(10, state.fontSize - 0.5)}px`,
+                    }}
                   >
-                    <td
-                      style={{
-                        ...cellStyle,
-                        ...getColBgStyle('booklet-proctor', 0),
-                        fontWeight: 600,
-                      }}
-                    >
-                      {row.subjectTeacherName}
-                    </td>
-                    <td style={{ ...cellStyle, ...getColBgStyle('booklet-proctor', 1) }}>
-                      {row.subject}
-                    </td>
-                    <td style={{ ...cellStyle, ...getColBgStyle('booklet-proctor', 2) }}>
-                      {row.grade}
-                    </td>
-                    <td
-                      style={{
-                        ...cellStyle,
-                        ...getColBgStyle('booklet-proctor', 3),
-                        fontVariantNumeric: 'tabular-nums',
-                      }}
-                    >
-                      {row.givenBookletCount}
-                    </td>
-                    <td
-                      style={{
-                        ...cellStyle,
-                        ...getColBgStyle('booklet-proctor', 4),
-                        fontVariantNumeric: 'tabular-nums',
-                      }}
-                    >
-                      {row.receiveDate}
-                    </td>
-                    <td style={{ ...cellStyle, ...getColBgStyle('booklet-proctor', 5) }}>
-                      {row.receiverSign}
-                    </td>
-                    <td style={{ ...cellStyle, ...getColBgStyle('booklet-proctor', 6) }}>
-                      {row.giverCommitteeName}
-                    </td>
-                    <td style={{ ...cellStyle, ...getColBgStyle('booklet-proctor', 7) }}>
-                      {row.giverCommitteeSign}
-                    </td>
-                    <td
-                      style={{
-                        ...cellStyle,
-                        ...getColBgStyle('booklet-proctor', 8),
-                        fontVariantNumeric: 'tabular-nums',
-                      }}
-                    >
-                      {row.returnedBookletCount}
-                    </td>
-                    <td
-                      style={{
-                        ...cellStyle,
-                        ...getColBgStyle('booklet-proctor', 9),
-                        fontVariantNumeric: 'tabular-nums',
-                      }}
-                    >
-                      {row.returnDate}
-                    </td>
-                    <td style={{ ...cellStyle, ...getColBgStyle('booklet-proctor', 10) }}>
-                      {row.returnReceiverSign}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    <thead style={{ display: 'table-header-group' }}>
+                      <tr>
+                        <th style={{ ...thStyle, minWidth: '105px' }}>
+                          {bpFields.subjectTeacherName}
+                        </th>
+                        <th style={{ ...thStyle, minWidth: '78px' }}>{bpFields.subject}</th>
+                        <th style={{ ...thStyle, minWidth: '72px' }}>{bpFields.grade}</th>
+                        <th style={{ ...thStyle, minWidth: '62px' }}>
+                          {bpFields.givenBookletCount}
+                        </th>
+                        <th style={{ ...thStyle, minWidth: '82px' }}>{bpFields.receiveDate}</th>
+                        <th style={{ ...thStyle, minWidth: '82px' }}>{bpFields.receiverSign}</th>
+                        <th style={{ ...thStyle, minWidth: '110px' }}>
+                          {bpFields.giverCommitteeName}
+                        </th>
+                        <th style={{ ...thStyle, minWidth: '105px' }}>
+                          {bpFields.giverCommitteeSign}
+                        </th>
+                        <th style={{ ...thStyle, minWidth: '58px' }}>
+                          {bpFields.returnedBookletCount}
+                        </th>
+                        <th style={{ ...thStyle, minWidth: '82px' }}>{bpFields.returnDate}</th>
+                        <th style={{ ...thStyle, minWidth: '82px' }}>
+                          {bpFields.returnReceiverSign}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {page.rows.map((row, idx) => (
+                        <tr
+                          key={row.id}
+                          style={{
+                            backgroundColor: getRowBg(
+                              'booklet-proctor',
+                              row.id,
+                              page.startIndex + idx
+                            ),
+                          }}
+                        >
+                          <td
+                            style={{
+                              ...cellStyle,
+                              ...getColBgStyle('booklet-proctor', 0),
+                              fontWeight: 600,
+                            }}
+                          >
+                            {row.subjectTeacherName}
+                          </td>
+                          <td style={{ ...cellStyle, ...getColBgStyle('booklet-proctor', 1) }}>
+                            {row.subject}
+                          </td>
+                          <td style={{ ...cellStyle, ...getColBgStyle('booklet-proctor', 2) }}>
+                            {row.grade}
+                          </td>
+                          <td
+                            style={{
+                              ...cellStyle,
+                              ...getColBgStyle('booklet-proctor', 3),
+                              fontVariantNumeric: 'tabular-nums',
+                            }}
+                          >
+                            {row.givenBookletCount}
+                          </td>
+                          <td
+                            style={{
+                              ...cellStyle,
+                              ...getColBgStyle('booklet-proctor', 4),
+                              fontVariantNumeric: 'tabular-nums',
+                            }}
+                          >
+                            {row.receiveDate}
+                          </td>
+                          <td style={{ ...cellStyle, ...getColBgStyle('booklet-proctor', 5) }}>
+                            {row.receiverSign}
+                          </td>
+                          <td style={{ ...cellStyle, ...getColBgStyle('booklet-proctor', 6) }}>
+                            {row.giverCommitteeName}
+                          </td>
+                          <td style={{ ...cellStyle, ...getColBgStyle('booklet-proctor', 7) }}>
+                            {row.giverCommitteeSign}
+                          </td>
+                          <td
+                            style={{
+                              ...cellStyle,
+                              ...getColBgStyle('booklet-proctor', 8),
+                              fontVariantNumeric: 'tabular-nums',
+                            }}
+                          >
+                            {row.returnedBookletCount}
+                          </td>
+                          <td
+                            style={{
+                              ...cellStyle,
+                              ...getColBgStyle('booklet-proctor', 9),
+                              fontVariantNumeric: 'tabular-nums',
+                            }}
+                          >
+                            {row.returnDate}
+                          </td>
+                          <td style={{ ...cellStyle, ...getColBgStyle('booklet-proctor', 10) }}>
+                            {row.returnReceiverSign}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
 
-            {renderNoteBox(state.bookletProctor.note)}
-            {renderStandardFooter()}
-          </div>
-        );
+                  {isLast && renderNoteBox(state.bookletProctor.note)}
+                  {isLast && renderStandardFooter()}
+                </div>
+              </div>
+
+              <div
+                style={{
+                  marginTop: '14px',
+                  paddingTop: '8px',
+                  borderTop: `1px solid ${palette.border}`,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontSize: '10px',
+                  color: '#64748b',
+                }}
+              >
+                <span>
+                  {t.examForms.sheet.autoRecordBadge} · A4
+                  {pages.length > 1
+                    ? ` (${t.common.pageOf} ${formatNum(pageIdx + 1)} ${t.common.from} ${formatNum(
+                        pages.length
+                      )})`
+                    : ''}
+                </span>
+                <span>{localizeText(state.header.schoolName)}</span>
+              </div>
+            </div>
+          );
+        });
       }
 
       case 'booklet-teacher': {
         const btFields = t.examForms.forms.bookletTeacher.fields;
-        return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            <table
+        const pages = paginateRowsForA4(
+          state.bookletTeacher.rows,
+          (r) => [
+            '1',
+            r.teacherName,
+            r.subject,
+            r.gradeStage,
+            r.bookletCount,
+            r.givenDateTime,
+            r.teacherSign,
+            r.returnDateTime,
+            r.returnedCount,
+            r.absentStudentCount,
+            r.committeeSign,
+          ],
+          [5, 14, 10, 10, 8, 12, 12, 12, 9, 9, 12],
+          {
+            hasNote: Boolean(state.bookletTeacher.note),
+            footerHeight: 118,
+            theadHeight: isPortrait ? 78 : 64,
+          }
+        );
+
+        return pages.map((page, pageIdx) => {
+          const isLast = pageIdx === pages.length - 1;
+          const pageBadge =
+            pages.length > 1
+              ? `${localizeText(state.header.subHeaderNote)} · ${t.common.pageOf} ${formatNum(
+                  pageIdx + 1
+                )} ${t.common.from} ${formatNum(pages.length)}`
+              : undefined;
+          return (
+            <div
+              key={`bt_page_${pageIdx}`}
+              ref={pageIdx === 0 ? sheetRef : undefined}
+              dir={dir}
+              className="print-only-sheet mx-auto"
               style={{
-                width: '100%',
-                borderCollapse: 'collapse',
-                fontSize: `${Math.max(10, state.fontSize - 0.5)}px`,
+                width: `${sheetWidth}px`,
+                minHeight: `${sheetMinHeight}px`,
+                backgroundColor: '#ffffff',
+                color: '#0f172a',
+                padding: '22px 26px',
+                fontFamily: fontStack,
+                boxSizing: 'border-box',
+                border: `2px solid ${palette.strongBorder}`,
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                pageBreakBefore: pageIdx > 0 ? 'always' : 'auto',
+                breakBefore: pageIdx > 0 ? 'page' : 'auto',
+                breakInside: 'avoid',
+                pageBreakInside: 'avoid',
               }}
             >
-              <thead>
-                <tr>
-                  <th style={{ ...thStyle, width: '36px' }}>{t.common.numberSign}</th>
-                  <th style={{ ...thStyle, minWidth: '105px' }}>{btFields.teacherName}</th>
-                  <th style={{ ...thStyle, minWidth: '78px' }}>{btFields.subject}</th>
-                  <th style={{ ...thStyle, minWidth: '78px' }}>{btFields.gradeStage}</th>
-                  <th style={{ ...thStyle, minWidth: '64px' }}>{btFields.bookletCount}</th>
-                  <th style={{ ...thStyle, minWidth: '95px' }}>{btFields.givenDateTime}</th>
-                  <th style={{ ...thStyle, minWidth: '95px' }}>{btFields.teacherSign}</th>
-                  <th style={{ ...thStyle, minWidth: '95px' }}>{btFields.returnDateTime}</th>
-                  <th style={{ ...thStyle, minWidth: '68px' }}>{btFields.returnedCount}</th>
-                  <th style={{ ...thStyle, minWidth: '68px' }}>{btFields.absentStudentCount}</th>
-                  <th style={{ ...thStyle, minWidth: '95px' }}>{btFields.committeeSign}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {state.bookletTeacher.rows.map((row, idx) => (
-                  <tr
-                    key={row.id}
-                    style={{ backgroundColor: getRowBg('booklet-teacher', row.id, idx) }}
+              <div>
+                {renderOfficialHeader(undefined, pageBadge)}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  <table
+                    style={{
+                      width: '100%',
+                      borderCollapse: 'collapse',
+                      fontSize: `${Math.max(10, state.fontSize - 0.5)}px`,
+                    }}
                   >
-                    <td
-                      style={{
-                        ...cellStyle,
-                        ...getColBgStyle('booklet-teacher', 0),
-                        fontWeight: 700,
-                        fontVariantNumeric: 'tabular-nums',
-                      }}
-                    >
-                      {formatNum(idx + 1)}
-                    </td>
-                    <td
-                      style={{
-                        ...cellStyle,
-                        ...getColBgStyle('booklet-teacher', 1),
-                        fontWeight: 600,
-                      }}
-                    >
-                      {row.teacherName}
-                    </td>
-                    <td style={{ ...cellStyle, ...getColBgStyle('booklet-teacher', 2) }}>
-                      {row.subject}
-                    </td>
-                    <td style={{ ...cellStyle, ...getColBgStyle('booklet-teacher', 3) }}>
-                      {row.gradeStage}
-                    </td>
-                    <td
-                      style={{
-                        ...cellStyle,
-                        ...getColBgStyle('booklet-teacher', 4),
-                        fontVariantNumeric: 'tabular-nums',
-                      }}
-                    >
-                      {row.bookletCount}
-                    </td>
-                    <td
-                      style={{
-                        ...cellStyle,
-                        ...getColBgStyle('booklet-teacher', 5),
-                        fontVariantNumeric: 'tabular-nums',
-                      }}
-                    >
-                      {row.givenDateTime}
-                    </td>
-                    <td style={{ ...cellStyle, ...getColBgStyle('booklet-teacher', 6) }}>
-                      {row.teacherSign}
-                    </td>
-                    <td
-                      style={{
-                        ...cellStyle,
-                        ...getColBgStyle('booklet-teacher', 7),
-                        fontVariantNumeric: 'tabular-nums',
-                      }}
-                    >
-                      {row.returnDateTime}
-                    </td>
-                    <td
-                      style={{
-                        ...cellStyle,
-                        ...getColBgStyle('booklet-teacher', 8),
-                        fontVariantNumeric: 'tabular-nums',
-                      }}
-                    >
-                      {row.returnedCount}
-                    </td>
-                    <td
-                      style={{
-                        ...cellStyle,
-                        ...getColBgStyle('booklet-teacher', 9),
-                        fontVariantNumeric: 'tabular-nums',
-                      }}
-                    >
-                      {row.absentStudentCount}
-                    </td>
-                    <td style={{ ...cellStyle, ...getColBgStyle('booklet-teacher', 10) }}>
-                      {row.committeeSign}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    <thead style={{ display: 'table-header-group' }}>
+                      <tr>
+                        <th style={{ ...thStyle, width: '36px' }}>{t.common.numberSign}</th>
+                        <th style={{ ...thStyle, minWidth: '105px' }}>{btFields.teacherName}</th>
+                        <th style={{ ...thStyle, minWidth: '78px' }}>{btFields.subject}</th>
+                        <th style={{ ...thStyle, minWidth: '78px' }}>{btFields.gradeStage}</th>
+                        <th style={{ ...thStyle, minWidth: '64px' }}>{btFields.bookletCount}</th>
+                        <th style={{ ...thStyle, minWidth: '95px' }}>{btFields.givenDateTime}</th>
+                        <th style={{ ...thStyle, minWidth: '95px' }}>{btFields.teacherSign}</th>
+                        <th style={{ ...thStyle, minWidth: '95px' }}>{btFields.returnDateTime}</th>
+                        <th style={{ ...thStyle, minWidth: '68px' }}>{btFields.returnedCount}</th>
+                        <th style={{ ...thStyle, minWidth: '68px' }}>
+                          {btFields.absentStudentCount}
+                        </th>
+                        <th style={{ ...thStyle, minWidth: '95px' }}>{btFields.committeeSign}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {page.rows.map((row, idx) => (
+                        <tr
+                          key={row.id}
+                          style={{
+                            backgroundColor: getRowBg(
+                              'booklet-teacher',
+                              row.id,
+                              page.startIndex + idx
+                            ),
+                          }}
+                        >
+                          <td
+                            style={{
+                              ...cellStyle,
+                              ...getColBgStyle('booklet-teacher', 0),
+                              fontWeight: 700,
+                              fontVariantNumeric: 'tabular-nums',
+                            }}
+                          >
+                            {formatNum(page.startIndex + idx + 1)}
+                          </td>
+                          <td
+                            style={{
+                              ...cellStyle,
+                              ...getColBgStyle('booklet-teacher', 1),
+                              fontWeight: 600,
+                            }}
+                          >
+                            {row.teacherName}
+                          </td>
+                          <td style={{ ...cellStyle, ...getColBgStyle('booklet-teacher', 2) }}>
+                            {row.subject}
+                          </td>
+                          <td style={{ ...cellStyle, ...getColBgStyle('booklet-teacher', 3) }}>
+                            {row.gradeStage}
+                          </td>
+                          <td
+                            style={{
+                              ...cellStyle,
+                              ...getColBgStyle('booklet-teacher', 4),
+                              fontVariantNumeric: 'tabular-nums',
+                            }}
+                          >
+                            {row.bookletCount}
+                          </td>
+                          <td
+                            style={{
+                              ...cellStyle,
+                              ...getColBgStyle('booklet-teacher', 5),
+                              fontVariantNumeric: 'tabular-nums',
+                            }}
+                          >
+                            {row.givenDateTime}
+                          </td>
+                          <td style={{ ...cellStyle, ...getColBgStyle('booklet-teacher', 6) }}>
+                            {row.teacherSign}
+                          </td>
+                          <td
+                            style={{
+                              ...cellStyle,
+                              ...getColBgStyle('booklet-teacher', 7),
+                              fontVariantNumeric: 'tabular-nums',
+                            }}
+                          >
+                            {row.returnDateTime}
+                          </td>
+                          <td
+                            style={{
+                              ...cellStyle,
+                              ...getColBgStyle('booklet-teacher', 8),
+                              fontVariantNumeric: 'tabular-nums',
+                            }}
+                          >
+                            {row.returnedCount}
+                          </td>
+                          <td
+                            style={{
+                              ...cellStyle,
+                              ...getColBgStyle('booklet-teacher', 9),
+                              fontVariantNumeric: 'tabular-nums',
+                            }}
+                          >
+                            {row.absentStudentCount}
+                          </td>
+                          <td style={{ ...cellStyle, ...getColBgStyle('booklet-teacher', 10) }}>
+                            {row.committeeSign}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
 
-            {renderNoteBox(state.bookletTeacher.note)}
-            {renderStandardFooter()}
-          </div>
-        );
+                  {isLast && renderNoteBox(state.bookletTeacher.note)}
+                  {isLast && renderStandardFooter()}
+                </div>
+              </div>
+
+              <div
+                style={{
+                  marginTop: '14px',
+                  paddingTop: '8px',
+                  borderTop: `1px solid ${palette.border}`,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontSize: '10px',
+                  color: '#64748b',
+                }}
+              >
+                <span>
+                  {t.examForms.sheet.autoRecordBadge} · A4
+                  {pages.length > 1
+                    ? ` (${t.common.pageOf} ${formatNum(pageIdx + 1)} ${t.common.from} ${formatNum(
+                        pages.length
+                      )})`
+                    : ''}
+                </span>
+                <span>{localizeText(state.header.schoolName)}</span>
+              </div>
+            </div>
+          );
+        });
       }
 
       case 'questions': {
         const qFields = t.examForms.forms.questions.fields;
-        return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            <table
+        const pages = paginateRowsForA4(
+          state.questions.rows,
+          (r) => [
+            r.subject,
+            r.stage,
+            r.grade,
+            r.questionAuthor,
+            r.firstRoundSubmitDate,
+            r.secondRoundSubmitDate,
+            r.teacherSign,
+          ],
+          [18, 13, 14, 20, 16, 16, 15],
+          {
+            hasNote: Boolean(state.questions.note),
+            footerHeight: 122,
+            theadHeight: isPortrait ? 58 : 50,
+          }
+        );
+
+        return pages.map((page, pageIdx) => {
+          const isLast = pageIdx === pages.length - 1;
+          const pageBadge =
+            pages.length > 1
+              ? `${localizeText(state.header.subHeaderNote)} · ${t.common.pageOf} ${formatNum(
+                  pageIdx + 1
+                )} ${t.common.from} ${formatNum(pages.length)}`
+              : undefined;
+          return (
+            <div
+              key={`q_page_${pageIdx}`}
+              ref={pageIdx === 0 ? sheetRef : undefined}
+              dir={dir}
+              className="print-only-sheet mx-auto"
               style={{
-                width: '100%',
-                borderCollapse: 'collapse',
-                fontSize: `${state.fontSize}px`,
+                width: `${sheetWidth}px`,
+                minHeight: `${sheetMinHeight}px`,
+                backgroundColor: '#ffffff',
+                color: '#0f172a',
+                padding: '22px 26px',
+                fontFamily: fontStack,
+                boxSizing: 'border-box',
+                border: `2px solid ${palette.strongBorder}`,
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                pageBreakBefore: pageIdx > 0 ? 'always' : 'auto',
+                breakBefore: pageIdx > 0 ? 'page' : 'auto',
+                breakInside: 'avoid',
+                pageBreakInside: 'avoid',
               }}
             >
-              <thead>
-                <tr>
-                  <th style={{ ...thStyle, minWidth: '130px' }}>{qFields.subject}</th>
-                  <th style={{ ...thStyle, minWidth: '95px' }}>{qFields.stage}</th>
-                  <th style={{ ...thStyle, minWidth: '105px' }}>{qFields.grade}</th>
-                  <th style={{ ...thStyle, minWidth: '150px' }}>{qFields.questionAuthor}</th>
-                  <th style={{ ...thStyle, minWidth: '130px' }}>{qFields.firstRoundSubmitDate}</th>
-                  <th style={{ ...thStyle, minWidth: '130px' }}>{qFields.secondRoundSubmitDate}</th>
-                  <th style={{ ...thStyle, minWidth: '125px' }}>{qFields.teacherSign}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {state.questions.rows.map((row, idx) => (
-                  <tr
-                    key={row.id}
-                    style={{ backgroundColor: getRowBg('questions', row.id, idx) }}
+              <div>
+                {renderOfficialHeader(undefined, pageBadge)}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  <table
+                    style={{
+                      width: '100%',
+                      borderCollapse: 'collapse',
+                      fontSize: `${state.fontSize}px`,
+                    }}
                   >
-                    <td
-                      style={{
-                        ...cellStyle,
-                        ...getColBgStyle('questions', 0),
-                        fontWeight: 600,
-                      }}
-                    >
-                      {row.subject}
-                    </td>
-                    <td style={{ ...cellStyle, ...getColBgStyle('questions', 1) }}>
-                      {row.stage}
-                    </td>
-                    <td style={{ ...cellStyle, ...getColBgStyle('questions', 2) }}>
-                      {row.grade}
-                    </td>
-                    <td style={{ ...cellStyle, ...getColBgStyle('questions', 3) }}>
-                      {row.questionAuthor}
-                    </td>
-                    <td
-                      style={{
-                        ...cellStyle,
-                        ...getColBgStyle('questions', 4),
-                        fontVariantNumeric: 'tabular-nums',
-                      }}
-                    >
-                      {row.firstRoundSubmitDate
-                        ? formatKurdishDate(row.firstRoundSubmitDate, lang)
-                        : ''}
-                    </td>
-                    <td
-                      style={{
-                        ...cellStyle,
-                        ...getColBgStyle('questions', 5),
-                        fontVariantNumeric: 'tabular-nums',
-                      }}
-                    >
-                      {row.secondRoundSubmitDate
-                        ? formatKurdishDate(row.secondRoundSubmitDate, lang)
-                        : ''}
-                    </td>
-                    <td style={{ ...cellStyle, ...getColBgStyle('questions', 6) }}>
-                      {row.teacherSign}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    <thead style={{ display: 'table-header-group' }}>
+                      <tr>
+                        <th style={{ ...thStyle, minWidth: '130px' }}>{qFields.subject}</th>
+                        <th style={{ ...thStyle, minWidth: '95px' }}>{qFields.stage}</th>
+                        <th style={{ ...thStyle, minWidth: '105px' }}>{qFields.grade}</th>
+                        <th style={{ ...thStyle, minWidth: '150px' }}>{qFields.questionAuthor}</th>
+                        <th style={{ ...thStyle, minWidth: '130px' }}>
+                          {qFields.firstRoundSubmitDate}
+                        </th>
+                        <th style={{ ...thStyle, minWidth: '130px' }}>
+                          {qFields.secondRoundSubmitDate}
+                        </th>
+                        <th style={{ ...thStyle, minWidth: '125px' }}>{qFields.teacherSign}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {page.rows.map((row, idx) => (
+                        <tr
+                          key={row.id}
+                          style={{
+                            backgroundColor: getRowBg('questions', row.id, page.startIndex + idx),
+                          }}
+                        >
+                          <td
+                            style={{
+                              ...cellStyle,
+                              ...getColBgStyle('questions', 0),
+                              fontWeight: 600,
+                            }}
+                          >
+                            {row.subject}
+                          </td>
+                          <td style={{ ...cellStyle, ...getColBgStyle('questions', 1) }}>
+                            {row.stage}
+                          </td>
+                          <td style={{ ...cellStyle, ...getColBgStyle('questions', 2) }}>
+                            {row.grade}
+                          </td>
+                          <td style={{ ...cellStyle, ...getColBgStyle('questions', 3) }}>
+                            {row.questionAuthor}
+                          </td>
+                          <td
+                            style={{
+                              ...cellStyle,
+                              ...getColBgStyle('questions', 4),
+                              fontVariantNumeric: 'tabular-nums',
+                            }}
+                          >
+                            {row.firstRoundSubmitDate
+                              ? formatKurdishDate(row.firstRoundSubmitDate, lang)
+                              : ''}
+                          </td>
+                          <td
+                            style={{
+                              ...cellStyle,
+                              ...getColBgStyle('questions', 5),
+                              fontVariantNumeric: 'tabular-nums',
+                            }}
+                          >
+                            {row.secondRoundSubmitDate
+                              ? formatKurdishDate(row.secondRoundSubmitDate, lang)
+                              : ''}
+                          </td>
+                          <td style={{ ...cellStyle, ...getColBgStyle('questions', 6) }}>
+                            {row.teacherSign}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
 
-            {renderNoteBox(state.questions.note)}
-            {renderStandardFooter(localizeText(state.questions.receiverCommitteeName))}
-          </div>
-        );
+                  {isLast && renderNoteBox(state.questions.note)}
+                  {isLast &&
+                    renderStandardFooter(localizeText(state.questions.receiverCommitteeName))}
+                </div>
+              </div>
+
+              <div
+                style={{
+                  marginTop: '14px',
+                  paddingTop: '8px',
+                  borderTop: `1px solid ${palette.border}`,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontSize: '10px',
+                  color: '#64748b',
+                }}
+              >
+                <span>
+                  {t.examForms.sheet.autoRecordBadge} · A4
+                  {pages.length > 1
+                    ? ` (${t.common.pageOf} ${formatNum(pageIdx + 1)} ${t.common.from} ${formatNum(
+                        pages.length
+                      )})`
+                    : ''}
+                </span>
+                <span>{localizeText(state.header.schoolName)}</span>
+              </div>
+            </div>
+          );
+        });
       }
 
       default:
@@ -1361,44 +2344,10 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
   };
 
   return (
-    <div
-      ref={sheetRef}
-      dir={dir}
-      className="print-only-sheet mx-auto"
-      style={{
-        width: `${sheetWidth}px`,
-        minHeight: `${sheetMinHeight}px`,
-        backgroundColor: '#ffffff',
-        color: '#0f172a',
-        padding: '22px 26px',
-        fontFamily: fontStack,
-        boxSizing: 'border-box',
-        border: `2px solid ${palette.strongBorder}`,
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-      }}
-    >
-      <div>
-        {renderOfficialHeader()}
-        {renderSingleFormBody()}
-      </div>
-
-      <div
-        style={{
-          marginTop: '14px',
-          paddingTop: '8px',
-          borderTop: `1px solid ${palette.border}`,
-          display: 'flex',
-          justifyContent: 'space-between',
-          fontSize: '10px',
-          color: '#64748b',
-        }}
-      >
-        <span>{t.examForms.sheet.autoRecordBadge} · A4</span>
-        <span>{localizeText(state.header.schoolName)}</span>
-      </div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+      {renderPaginatedStandardSheets()}
     </div>
   );
 };
+
 

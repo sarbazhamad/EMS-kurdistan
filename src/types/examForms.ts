@@ -6,7 +6,8 @@ export type ExamFormId =
   | 'booklet-teacher'
   | 'absences'
   | 'daily-handover'
-  | 'questions';
+  | 'questions'
+  | 'cover';
 
 export type ExamFormCycle = string;
 
@@ -64,7 +65,7 @@ export interface AuditRecordRow {
   auditorSign: string;
 }
 
-/* ب. تۆماری وەرگرتن و پێدانی تیانووس بە مامۆستای چاودێر */
+/* ب. تۆماری وەرگرتن و پێدانی تیانووس بە مامۆستای بابەت لەلایەن لیژنەی ووردبینی */
 export interface BookletProctorRow {
   id: string;
   subjectTeacherName: string;
@@ -149,6 +150,27 @@ export interface QuestionsReceiptRow {
   teacherSign: string;
 }
 
+/* ز. بەرگی فۆڕمەکان */
+export type CoverBorderStyle = 'double-classic' | 'single' | 'none';
+export type CoverLogoPlacement = 'top' | 'above-title' | 'corners';
+
+export interface CoverPageConfig {
+  ministry: string;
+  generalDirectorate: string;
+  directorate: string;
+  schoolName: string;
+  formName: string;
+  subtitle: string;
+  academicYear: string;
+  footerNote: string;
+  logoDataUrl: string | null;
+  showLogo: boolean;
+  logoSize: number;
+  logoPlacement: CoverLogoPlacement;
+  borderStyle: CoverBorderStyle;
+  accentColor: string;
+}
+
 export interface ExamFormsState {
   activeForm: ExamFormId;
   printTheme: ExamFormPrintTheme;
@@ -183,6 +205,7 @@ export interface ExamFormsState {
     activePageId: string;
     printAllPages: boolean;
     mirrorFromFirstHall?: boolean;
+    noAutoDateMigrated?: boolean;
     pages: SectorAbsencePage[];
     rows: SectorAbsenceRow[];
     hallGrades?: Record<string, string[]>;
@@ -201,4 +224,6 @@ export interface ExamFormsState {
     receiverCommitteeName: string;
     note: string;
   };
+
+  cover: CoverPageConfig;
 }

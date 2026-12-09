@@ -55,6 +55,7 @@ import {
 } from '../utils/exportHelpers';
 import { ExamScheduleSheet } from './ExamScheduleSheet';
 import { FontPickerControl } from './FontPickerControl';
+import { LogoSizeControl } from './AnchoredLogo';
 
 const STORAGE_KEY = 'zend_exam_schedule_builder_v1';
 
@@ -1534,21 +1535,20 @@ export const ExamScheduleBuilder: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      {t.examSchedule.design.logoSize} ({formatNum(state.logo.size)}px)
-                    </label>
-                    <input
-                      type="range"
-                      min={40}
-                      max={100}
+                    <LogoSizeControl
+                      label={t.examSchedule.design.logoSize}
                       value={state.logo.size}
-                      onChange={(e) =>
+                      min={16}
+                      max={220}
+                      defaultSize={58}
+                      formattedValue={formatNum(state.logo.size)}
+                      accentClass="accent-[#0f1e38]"
+                      onChange={(nextSize) =>
                         setState((prev) => ({
                           ...prev,
-                          logo: { ...prev.logo, size: Number(e.target.value) },
+                          logo: { ...prev.logo, size: nextSize },
                         }))
                       }
-                      className="w-full accent-[#0f1e38]"
                     />
                   </div>
                 </div>

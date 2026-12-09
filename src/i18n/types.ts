@@ -440,7 +440,7 @@ export interface TranslationDictionary {
   };
   examForms: {
     formMeta: Record<
-      'audit' | 'booklet-proctor' | 'booklet-teacher' | 'absences' | 'daily-handover' | 'questions',
+      'audit' | 'booklet-proctor' | 'booklet-teacher' | 'absences' | 'daily-handover' | 'questions' | 'cover',
       {
         letter: string;
         shortTitle: string;

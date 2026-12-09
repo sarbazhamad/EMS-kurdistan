@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  BookMarked,
   BookOpenCheck,
   CalendarDays,
   CheckCircle2,
@@ -59,6 +60,8 @@ import {
   AuditRecordRow,
   BookletProctorRow,
   BookletTeacherRow,
+  CoverBorderStyle,
+  CoverLogoPlacement,
   DailyHandoverPage,
   DailyHandoverRow,
   ExamFormColorSettings,
@@ -80,6 +83,7 @@ import {
 } from '../utils/exportHelpers';
 import { ExamFormSheet } from './ExamFormSheet';
 import { FontPickerControl } from './FontPickerControl';
+import { LogoSizeControl } from './AnchoredLogo';
 
 const STORAGE_KEY = 'zend_exam_forms_v2';
 
@@ -214,6 +218,45 @@ interface FormsUiCopy {
     dailyPerHallBuilt: string;
     dayImported: (day: string) => string;
   };
+  coverCopy: {
+    subtitle: string;
+    clearAllBtn: string;
+    copyFromHeaderBtn: string;
+    pickExistingFormPlaceholder: string;
+    ministryLabel: string;
+    ministryPlaceholder: string;
+    generalDirLabel: string;
+    generalDirPlaceholder: string;
+    directorateLabel: string;
+    directoratePlaceholder: string;
+    schoolLabel: string;
+    schoolPlaceholder: string;
+    formNameLabel: string;
+    formNamePlaceholder: string;
+    subtitleLabel: string;
+    subtitlePlaceholder: string;
+    academicYearLabel: string;
+    academicYearPlaceholder: string;
+    footerNoteLabel: string;
+    footerNotePlaceholder: string;
+    logoSectionTitle: string;
+    uploadLogoBtn: string;
+    importLogoBtn: string;
+    removeLogoBtn: string;
+    showLogoLabel: string;
+    logoPlacementLabel: string;
+    placeTop: string;
+    placeAboveTitle: string;
+    placeCorners: string;
+    logoSizeLabel: string;
+    styleSectionTitle: string;
+    borderStyleLabel: string;
+    borderDouble: string;
+    borderSingle: string;
+    borderNone: string;
+    inkColorLabel: string;
+    noLogoAvailable: string;
+  };
 }
 
 const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
@@ -280,7 +323,7 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
     thisHall: 'ئەم هۆڵە',
     buildAllHallsBtn: (n) => `بنیاتنانی هەموو هۆڵەکان (${n})`,
     autoCompleteBtn: 'تەواوکردنی خۆکار',
-    autoCompleteTitle: 'تەواوکردنی پۆل، بابەت، ڕێکەوت و چاودێری ڕیزە هەبووەکان',
+    autoCompleteTitle: 'تەواوکردنی پۆل، بابەت و چاودێری ڕیزە هەبووەکان',
     addHallPageBtn: 'لاپەڕەی هۆڵ',
     hallPagesCountLabel: (n) => `لاپەڕەکانی هۆڵ / کەرتەکان (${n} لاپەڕە):`,
     printAllPagesToggle: 'پیشاندان و چاپکردنی هەموو لاپەڕەکان پێکەوە',
@@ -335,10 +378,49 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
       allGradesAddedToHall: (grades, hall) => `هەموو پۆلەکان (${grades}) بۆ ${hall} زیادکران.`,
       gradesAppliedAllHalls: (n) => `پۆلە دیاریکراوەکان بۆ هەموو هۆڵەکان (${n} هۆڵ) جێگیرکران.`,
       customGradesAdded: (grades, hall) => `پۆلی ${grades} بۆ ${hall} و لاپەڕەکەی زیادکرا.`,
-      absencesAutoCompleted: 'پۆل، بابەت، ڕێکەوت و چاودێری ڕیزەکان بە شێوەیەکی خۆکار تەواوکران.',
+      absencesAutoCompleted: 'پۆل، بابەت و چاودێری ڕیزەکان بە شێوەیەکی خۆکار تەواوکران.',
       dailyPerSubjectBuilt: 'بۆ هەر ڕۆژێک لاپەڕەیەک دروست کرا (ڕیزێک بۆ هەر بابەتێکی ئەو ڕۆژە).',
       dailyPerHallBuilt: 'بۆ هەر ڕۆژێک لاپەڕەیەک دروست کرا و هەر بابەتە لە ڕیزێکی تایبەت بە پۆلەکەی دانرا.',
       dayImported: (day) => `بابەت و پۆلەکانی ڕۆژی ${day} بە ڕیزی جیا هاوردەکران.`,
+    },
+    coverCopy: {
+      subtitle: 'بەرگی سپی فەرمی بۆ فۆڕمەکان دروست بکە، زانیارییەکان و لۆگۆ بە ئارەزووی خۆت دابنێ',
+      clearAllBtn: 'بەتاڵکردنەوەی هەمووی',
+      copyFromHeaderBtn: 'هێنان لە سەرپەڕە',
+      pickExistingFormPlaceholder: 'هەڵبژاردنی ناوی فۆڕم لە لیستی فۆڕمەکان (أ - و)...',
+      ministryLabel: 'وەزارەت',
+      ministryPlaceholder: 'وەزارەتی پەروەردە',
+      generalDirLabel: 'بەڕێوەبەرایەتی پەروەردەی گشتی',
+      generalDirPlaceholder: 'بەڕێوەبەرایەتی پەروەردەی گشتی ........',
+      directorateLabel: 'بەڕێوەبەرێتی پەروەردە',
+      directoratePlaceholder: 'بەڕێوەبەرێتی پەروەردەی ........',
+      schoolLabel: 'ناوی خوێندنگە / ئامادەیی',
+      schoolPlaceholder: 'خوێندنگەی ئامادەیی ........',
+      formNameLabel: 'ناوی فۆڕمەکە',
+      formNamePlaceholder: 'ناوی فۆڕم بنووسە یان لە سەرەوە هەڵبژێرە...',
+      subtitleLabel: 'خولی تاقیکردنەوە یان ناونیشانی لاوەکی (ئارەزوومەندانە)',
+      subtitlePlaceholder: 'نموونە: خولی یەکەم',
+      academicYearLabel: 'ساڵی خوێندن',
+      academicYearPlaceholder: '٢٠٢٥ - ٢٠٢٦',
+      footerNoteLabel: 'تێبینی یان دەقی خوارەوە (ئارەزوومەندانە)',
+      footerNotePlaceholder: 'هەر تێبینییەکی تر بۆ خوارەوەی بەرگ...',
+      logoSectionTitle: 'لۆگۆ لەسەر بەرگ',
+      uploadLogoBtn: 'دانانی لۆگۆ',
+      importLogoBtn: 'لە سەرپەڕە / خشتە',
+      removeLogoBtn: 'لابردنی لۆگۆ',
+      showLogoLabel: 'نیشاندانی لۆگۆ لەسەر بەرگ',
+      logoPlacementLabel: 'شوێنی لۆگۆ:',
+      placeTop: 'سەرەوە',
+      placeAboveTitle: 'سەرووی ناوی فۆڕم',
+      placeCorners: 'هەردوو گۆشەی سەرەوە',
+      logoSizeLabel: 'قەبارەی لۆگۆ',
+      styleSectionTitle: 'شێوازی لاپەڕەی سپی و چوارچێوە',
+      borderStyleLabel: 'چوارچێوەی لاپەڕە:',
+      borderDouble: 'دوو هێڵی فەرمی',
+      borderSingle: 'هێڵێکی سادە',
+      borderNone: 'سپی بێ چوارچێوە',
+      inkColorLabel: 'ڕەنگی نووسین و هێڵ:',
+      noLogoAvailable: 'هیچ لۆگۆیەک لە سەرپەڕە یان خشتە نەدۆزرایەوە.',
     },
   },
   badini: {
@@ -464,6 +546,45 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
       dailyPerHallBuilt: 'بۆ هەر رۆژەکێ لاپەڕەیەک هاتە چێکرن و هەر وانە د رێزەکا تایبەت دا هاتە دانان.',
       dayImported: (day) => `وانە و پۆلێن رۆژا ${day} ب رێزێن جودا هاتنە هاوردەکرن.`,
     },
+    coverCopy: {
+      subtitle: 'بەرگێ سپی یێ فەرمی بۆ فۆرمان چێبکە، زانیاری و لۆگۆی ب دڵێ خۆ دانە',
+      clearAllBtn: 'ڤالاکرنا هەمیان',
+      copyFromHeaderBtn: 'ئینان ژ سەرپەڕێ',
+      pickExistingFormPlaceholder: 'هەلبژارتنا ناڤێ فۆرمێ ژ لیستا فۆرمان (أ - و)...',
+      ministryLabel: 'وەزارەت',
+      ministryPlaceholder: 'وەزارەتا پەروەردێ',
+      generalDirLabel: 'رێڤەبەریا گشتی یا پەروەردێ',
+      generalDirPlaceholder: 'رێڤەبەریا گشتی یا پەروەردێ ........',
+      directorateLabel: 'رێڤەبەریا پەروەردێ',
+      directoratePlaceholder: 'رێڤەبەریا پەروەردا ........',
+      schoolLabel: 'ناڤێ قوتابخانە / ئامادەهیێ',
+      schoolPlaceholder: 'ئامادەهیا ........',
+      formNameLabel: 'ناڤێ فۆرمێ',
+      formNamePlaceholder: 'ناڤێ فۆرمێ بنڤیسە یان ژ سەری هەلبژێرە...',
+      subtitleLabel: 'خولا ئەزموونێ یان ناڤونیشانێ لاوەکی (ئارەزوومەندانە)',
+      subtitlePlaceholder: 'نموونە: خولا ئێکێ',
+      academicYearLabel: 'سالا خواندنێ',
+      academicYearPlaceholder: '٢٠٢٥ - ٢٠٢٦',
+      footerNoteLabel: 'تێبینی یان دەقێ خوارێ (ئارەزوومەندانە)',
+      footerNotePlaceholder: 'هەر تێبینییەکا دی بۆ خوارا بەرگی...',
+      logoSectionTitle: 'لۆگۆ لسەر بەرگی',
+      uploadLogoBtn: 'دانانا لۆگۆیی',
+      importLogoBtn: 'ژ سەرپەڕێ / خشتەیی',
+      removeLogoBtn: 'لادانا لۆگۆیی',
+      showLogoLabel: 'نیشاندانا لۆگۆیی لسەر بەرگی',
+      logoPlacementLabel: 'جهێ لۆگۆیی:',
+      placeTop: 'سەری',
+      placeAboveTitle: 'سەر ناڤێ فۆرمێ',
+      placeCorners: 'هەردوو گۆشەیێن سەری',
+      logoSizeLabel: 'قەبارێ لۆگۆیی',
+      styleSectionTitle: 'شێوازێ لاپەڕێ سپی و چوارچووڤەیی',
+      borderStyleLabel: 'چوارچووڤێ لاپەڕەیی:',
+      borderDouble: 'دوو هێلێن فەرمی',
+      borderSingle: 'هێلەکا سادە',
+      borderNone: 'سپی بێ چوارچووڤە',
+      inkColorLabel: 'رەنگێ نڤیسین و هێلان:',
+      noLogoAvailable: 'چ لۆگۆ د سەرپەڕە یان خشتەیی دا نەهاتە دیتن.',
+    },
   },
   ar: {
     printSizeA4: 'حجم الطباعة A4',
@@ -587,6 +708,45 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
       dailyPerSubjectBuilt: 'تم إنشاء صفحة لكل يوم (صف واحد لكل مادة في ذلك اليوم).',
       dailyPerHallBuilt: 'تم إنشاء صفحة لكل يوم مع إدراج كل مادة في صف مخصص.',
       dayImported: (day) => `تم استيراد مواد وصفوف يوم ${day} في صفوف منفصلة.`,
+    },
+    coverCopy: {
+      subtitle: 'إنشاء غلاف أبيض رسمي للاستمارات مع إمكانية إدخال البيانات وإضافة الشعار',
+      clearAllBtn: 'تفريغ الكل',
+      copyFromHeaderBtn: 'جلب من الترويسة',
+      pickExistingFormPlaceholder: 'اختيار اسم استمارة من القائمة (أ - و)...',
+      ministryLabel: 'الوزارة',
+      ministryPlaceholder: 'وزارة التربية',
+      generalDirLabel: 'المديرية العامة للتربية',
+      generalDirPlaceholder: 'المديرية العامة للتربية في ........',
+      directorateLabel: 'مديرية التربية',
+      directoratePlaceholder: 'مديرية تربية ........',
+      schoolLabel: 'اسم المدرسة / الإعدادية',
+      schoolPlaceholder: 'إعدادية ........',
+      formNameLabel: 'اسم الاستمارة',
+      formNamePlaceholder: 'اكتب اسم الاستمارة أو اختره من الأعلى...',
+      subtitleLabel: 'الدور الامتحاني أو عنوان فرعي (اختياري)',
+      subtitlePlaceholder: 'مثال: الدور الأول',
+      academicYearLabel: 'العام الدراسي',
+      academicYearPlaceholder: '٢٠٢٥ - ٢٠٢٦',
+      footerNoteLabel: 'ملاحظة أسفل الغلاف (اختياري)',
+      footerNotePlaceholder: 'أي نص إضافي أسفل الغلاف...',
+      logoSectionTitle: 'الشعار على الغلاف',
+      uploadLogoBtn: 'رفع الشعار',
+      importLogoBtn: 'من الترويسة / الجدول',
+      removeLogoBtn: 'إزالة الشعار',
+      showLogoLabel: 'إظهار الشعار على الغلاف',
+      logoPlacementLabel: 'موضع الشعار:',
+      placeTop: 'الأعلى',
+      placeAboveTitle: 'فوق اسم الاستمارة',
+      placeCorners: 'الزاويتان العلويتان',
+      logoSizeLabel: 'حجم الشعار',
+      styleSectionTitle: 'نمط الصفحة البيضاء والإطار',
+      borderStyleLabel: 'إطار الصفحة:',
+      borderDouble: 'إطار رسمي مزدوج',
+      borderSingle: 'إطار بسيط',
+      borderNone: 'أبيض بدون إطار',
+      inkColorLabel: 'لون النص والإطار:',
+      noLogoAvailable: 'لا يوجد شعار محفوظ في الترويسة أو الجدول.',
     },
   },
   en: {
@@ -712,6 +872,45 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
       dailyPerHallBuilt: 'Built one page per day with separate rows per hall and subject.',
       dayImported: (day) => `Imported subjects & grades for ${day}.`,
     },
+    coverCopy: {
+      subtitle: 'Create a clean white official cover page with custom text and logo for any form',
+      clearAllBtn: 'Clear All',
+      copyFromHeaderBtn: 'Copy from Header',
+      pickExistingFormPlaceholder: 'Pick a form title from existing forms (A - F)...',
+      ministryLabel: 'Ministry',
+      ministryPlaceholder: 'Ministry of Education',
+      generalDirLabel: 'General Directorate',
+      generalDirPlaceholder: 'General Directorate of Education ........',
+      directorateLabel: 'Education Directorate',
+      directoratePlaceholder: 'Directorate of Education ........',
+      schoolLabel: 'School Name',
+      schoolPlaceholder: 'High School ........',
+      formNameLabel: 'Form Name',
+      formNamePlaceholder: 'Enter form title or pick one above...',
+      subtitleLabel: 'Exam Round / Subtitle (Optional)',
+      subtitlePlaceholder: 'e.g. First Round',
+      academicYearLabel: 'Academic Year',
+      academicYearPlaceholder: '2025 - 2026',
+      footerNoteLabel: 'Bottom Note (Optional)',
+      footerNotePlaceholder: 'Any optional note at bottom of cover...',
+      logoSectionTitle: 'Cover Logo',
+      uploadLogoBtn: 'Upload Logo',
+      importLogoBtn: 'From Header / Schedule',
+      removeLogoBtn: 'Remove Logo',
+      showLogoLabel: 'Show logo on cover',
+      logoPlacementLabel: 'Logo Placement:',
+      placeTop: 'Top Center',
+      placeAboveTitle: 'Above Form Name',
+      placeCorners: 'Top Corners',
+      logoSizeLabel: 'Logo Size',
+      styleSectionTitle: 'White Page Frame & Ink Style',
+      borderStyleLabel: 'Page Frame:',
+      borderDouble: 'Official Double Frame',
+      borderSingle: 'Single Border',
+      borderNone: 'Plain White (No Border)',
+      inkColorLabel: 'Text & Frame Ink:',
+      noLogoAvailable: 'No logo found in header or exam schedule.',
+    },
   },
 };
 
@@ -765,6 +964,7 @@ export const ExamFormsManager: React.FC = () => {
   const pdfContainerRef = useRef<HTMLDivElement | null>(null);
   const jsonImportRef = useRef<HTMLInputElement | null>(null);
   const logoUploadRef = useRef<HTMLInputElement | null>(null);
+  const coverLogoUploadRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     try {
@@ -935,6 +1135,8 @@ export const ExamFormsManager: React.FC = () => {
         return <CalendarDays className="h-4 w-4 shrink-0" />;
       case 'questions':
         return <FileText className="h-4 w-4 shrink-0" />;
+      case 'cover':
+        return <BookMarked className="h-4 w-4 shrink-0" />;
     }
   };
 
@@ -943,7 +1145,11 @@ export const ExamFormsManager: React.FC = () => {
   };
 
   const handleDownloadPng = async () => {
-    if (!sheetRef.current) return;
+    const sheetCount =
+      pdfContainerRef.current?.querySelectorAll('.print-only-sheet').length ?? 0;
+    const target =
+      sheetCount > 1 && pdfContainerRef.current ? pdfContainerRef.current : sheetRef.current;
+    if (!target) return;
     setIsExportingPng(true);
     try {
       const suffix =
@@ -951,7 +1157,7 @@ export const ExamFormsManager: React.FC = () => {
           ? `-${localizeText(activeAbsencePage.sectorOrHall)}`
           : '';
       await exportElementAsPng(
-        sheetRef.current,
+        target,
         `${activeMeta.shortTitle}${suffix}-${localizeText(state.header.schoolName)}.png`
       );
       showToast(t.examForms.toasts.pngOk);
@@ -1066,6 +1272,37 @@ export const ExamFormsManager: React.FC = () => {
         position: savedExam.logo.position ?? prev.logo.position,
         size: savedExam.logo.size ?? prev.logo.size,
       },
+    }));
+    showToast(uiCopy.toasts.logoImported);
+  };
+
+  const handleCoverLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      if (!dataUrl) return;
+      setState((prev) => ({
+        ...prev,
+        cover: { ...prev.cover, logoDataUrl: dataUrl, showLogo: true },
+      }));
+      showToast(uiCopy.toasts.logoUploaded);
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleImportCoverLogo = () => {
+    const savedExam = loadSavedExamScheduleForForms(lang);
+    const dataUrl = state.logo?.dataUrl || savedExam.logo?.dataUrl || null;
+    if (!dataUrl) {
+      showToast(uiCopy.coverCopy.noLogoAvailable);
+      return;
+    }
+    setState((prev) => ({
+      ...prev,
+      cover: { ...prev.cover, logoDataUrl: dataUrl, showLogo: true },
     }));
     showToast(uiCopy.toasts.logoImported);
   };
@@ -1338,7 +1575,7 @@ export const ExamFormsManager: React.FC = () => {
             subject: p.subject,
             grade: p.grade,
             givenBookletCount: prev.bookletProctor.rows[i]?.givenBookletCount ?? '',
-            receiveDate: prev.bookletProctor.rows[i]?.receiveDate || p.date,
+            receiveDate: prev.bookletProctor.rows[i]?.receiveDate ?? '',
             receiverSign: prev.bookletProctor.rows[i]?.receiverSign ?? '',
             giverCommitteeName: prev.bookletProctor.rows[i]?.giverCommitteeName ?? '',
             giverCommitteeSign: prev.bookletProctor.rows[i]?.giverCommitteeSign ?? '',
@@ -1730,23 +1967,15 @@ export const ExamFormsManager: React.FC = () => {
       state.absences.pages.find((p) => p.id === (pageId ?? state.absences.activePageId)) ??
       state.absences.pages[0];
     if (!targetPage) return;
-    const defaultDate = examCatalog.days[0]?.date ?? '';
     const newRows: SectorAbsenceRow[] = Array.from({ length: count }, () => ({
       id: makeId('sa'),
       sectorOrHall: targetPage.sectorOrHall,
       studentFullName: '',
       gradeSection: '',
       subject: '',
-      examDate: defaultDate,
+      examDate: '',
       absenceReason: '',
-      sectorProctor:
-        defaultDate && targetPage.sectorOrHall
-          ? resolveProctorsForSectorAndDate(
-              proctoringSource,
-              defaultDate,
-              targetPage.sectorOrHall
-            )
-          : '',
+      sectorProctor: '',
       signature: '',
     }));
     setState((prev) => {
@@ -1819,12 +2048,12 @@ export const ExamFormsManager: React.FC = () => {
           rows: p.rows.map((r) => {
             if (r.id !== rowId) return r;
             const effectiveHall = r.sectorOrHall.trim() || p.sectorOrHall;
-            const resolvedDate = entry.date || r.examDate;
+            const lookupDate = entry.date || r.examDate;
             const resolvedProctor =
-              effectiveHall && resolvedDate
+              effectiveHall && lookupDate
                 ? resolveProctorsForSectorAndDate(
                     proctoringSource,
-                    resolvedDate,
+                    lookupDate,
                     effectiveHall
                   )
                 : '';
@@ -1832,7 +2061,7 @@ export const ExamFormsManager: React.FC = () => {
               ...r,
               subject: entry.subject,
               gradeSection: entry.grade,
-              examDate: resolvedDate,
+              examDate: r.examDate,
               sectorProctor: resolvedProctor || r.sectorProctor,
             };
           }),
@@ -1897,7 +2126,7 @@ export const ExamFormsManager: React.FC = () => {
         studentFullName: '',
         gradeSection: gradeName,
         subject,
-        examDate,
+        examDate: '',
         absenceReason: '',
         sectorProctor,
         signature: '',
@@ -1918,6 +2147,7 @@ export const ExamFormsManager: React.FC = () => {
         const alreadyExists = nextRows.some(
           (r) =>
             normStr(r.gradeSection) === normStr(gradeName) &&
+            normStr(r.subject) === normStr(candidate.subject) &&
             (!candidate.examDate ||
               !r.examDate ||
               normStr(r.examDate) === normStr(candidate.examDate))
@@ -2181,7 +2411,6 @@ export const ExamFormsManager: React.FC = () => {
   ) => {
     const exam = loadSavedExamScheduleForForms(lang);
     const proc = proctoringSource;
-    const fallbackDate = exam.rows.find((r) => !r.isOff)?.date ?? '';
 
     setState((prev) => {
       const isFirst = prev.absences.pages[0]?.id === pageId;
@@ -2207,9 +2436,6 @@ export const ExamFormsManager: React.FC = () => {
                   (oldHallGrades.length === 1 && r.gradeSection.trim() === oldHallGrades[0]))
               ) {
                 updated.gradeSection = hallGrades[0];
-              }
-              if (!updated.examDate.trim() && fallbackDate) {
-                updated.examDate = fallbackDate;
               }
               if (updated.examDate.trim() && updated.gradeSection.trim()) {
                 const matchedSubject = resolveSubjectForDateAndGrade(
@@ -2241,33 +2467,29 @@ export const ExamFormsManager: React.FC = () => {
                 if (matchedSubject) {
                   updated.subject = matchedSubject;
                 }
-              } else if (updated.subject.trim()) {
+              } else if (updated.subject.trim() && updated.sectorOrHall.trim() && !updated.sectorProctor.trim()) {
                 const matchedDate = resolveDateForSubjectAndGrade(
                   exam,
                   updated.subject,
                   value
                 );
                 if (matchedDate) {
-                  updated.examDate = matchedDate;
-                  if (updated.sectorOrHall.trim()) {
-                    const matchedProctor = resolveProctorsForSectorAndDate(
-                      proc,
-                      matchedDate,
-                      updated.sectorOrHall
-                    );
-                    if (matchedProctor) updated.sectorProctor = matchedProctor;
-                  }
+                  const matchedProctor = resolveProctorsForSectorAndDate(
+                    proc,
+                    matchedDate,
+                    updated.sectorOrHall
+                  );
+                  if (matchedProctor) updated.sectorProctor = matchedProctor;
                 }
               }
             } else if (field === 'subject') {
-              const matchedDate = resolveDateForSubjectAndGrade(
-                exam,
-                value,
-                updated.gradeSection
-              );
-              if (matchedDate) {
-                updated.examDate = matchedDate;
-                if (updated.sectorOrHall.trim()) {
+              if (updated.sectorOrHall.trim() && !updated.sectorProctor.trim()) {
+                const matchedDate = resolveDateForSubjectAndGrade(
+                  exam,
+                  value,
+                  updated.gradeSection
+                );
+                if (matchedDate) {
                   const matchedProctor = resolveProctorsForSectorAndDate(
                     proc,
                     matchedDate,
@@ -2477,7 +2699,9 @@ export const ExamFormsManager: React.FC = () => {
                 {t.shell.nav.examForms}
               </h1>
               <p className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-1.5">
-                <span className="font-semibold text-indigo-800">{activeMeta.letter}.</span>
+                <span className="font-semibold text-indigo-800">
+                  {activeMeta.id === 'cover' ? activeMeta.shortTitle : `${activeMeta.letter}.`}
+                </span>
                 <span>{resolvedActiveTitle}</span>
                 <span aria-hidden="true">·</span>
                 <span>{uiCopy.printSizeA4}</span>
@@ -2567,8 +2791,8 @@ export const ExamFormsManager: React.FC = () => {
             </div>
           </div>
 
-          {/* 6 Forms Selector Grid (أ - و) */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 rounded-xl border border-amber-200/80 border-t-4 border-t-amber-500 bg-amber-50/40 p-2">
+          {/* 7 Forms Selector Grid (أ - و + بەرگ) */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 rounded-xl border border-amber-200/80 border-t-4 border-t-amber-500 bg-amber-50/40 p-2">
             {formMeta.map((form) => {
               const active = state.activeForm === form.id;
               return (
@@ -2584,7 +2808,7 @@ export const ExamFormsManager: React.FC = () => {
                 >
                   {getFormIcon(form.id)}
                   <span className="truncate">
-                    {form.letter}. {form.shortTitle}
+                    {form.id === 'cover' ? form.shortTitle : `${form.letter}. ${form.shortTitle}`}
                   </span>
                 </button>
               );
@@ -2928,21 +3152,20 @@ export const ExamFormsManager: React.FC = () => {
                           </select>
                         </div>
                         <div>
-                          <label className="block font-semibold text-slate-700 mb-1 tabular-nums">
-                            {t.examForms.headerEditor.logoSize} ({formatNum(state.logo.size)}px):
-                          </label>
-                          <input
-                            type="range"
-                            min={36}
-                            max={92}
+                          <LogoSizeControl
+                            label={t.examForms.headerEditor.logoSize}
                             value={state.logo.size}
-                            onChange={(e) =>
+                            min={16}
+                            max={220}
+                            defaultSize={58}
+                            formattedValue={formatNum(state.logo.size)}
+                            accentClass="accent-purple-700"
+                            onChange={(nextSize) =>
                               setState((prev) => ({
                                 ...prev,
-                                logo: { ...prev.logo, size: Number(e.target.value) },
+                                logo: { ...prev.logo, size: nextSize },
                               }))
                             }
-                            className="w-full accent-purple-700 mt-1.5"
                           />
                         </div>
                       </div>
@@ -3205,50 +3428,52 @@ export const ExamFormsManager: React.FC = () => {
                 </div>
 
                 {/* Per-Column Custom Color Picker for Active Form */}
-                <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs space-y-2.5">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                    <h3 className="font-bold text-indigo-950">
-                      {uiCopy.perColumnTitle(activeMeta.letter, activeMeta.shortTitle)}
-                    </h3>
-                    <span className="text-[11px] text-slate-500">{uiCopy.optionalLabel}</span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {formColumns[state.activeForm].map((colLabel, colIdx) => {
-                      const colColor =
-                        state.colorSettings.columnColors?.[state.activeForm]?.[colIdx];
-                      return (
-                        <div
-                          key={colIdx}
-                          className="flex items-center justify-between gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5"
-                        >
-                          <span className="truncate font-semibold text-slate-700">
-                            {colLabel}
-                          </span>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <input
-                              type="color"
-                              value={colColor || '#eff6ff'}
-                              onChange={(e) =>
-                                handleColumnColorChange(state.activeForm, colIdx, e.target.value)
-                              }
-                              className="h-5 w-7 cursor-pointer rounded border border-slate-300 bg-white p-0.5"
-                            />
-                            {colColor && (
-                              <button
-                                type="button"
-                                title={uiCopy.removeColColorTitle}
-                                onClick={() => clearColumnColor(state.activeForm, colIdx)}
-                                className="text-slate-400 hover:text-rose-600 cursor-pointer"
-                              >
-                                <X className="h-3.5 w-3.5" />
-                              </button>
-                            )}
+                {formColumns[state.activeForm].length > 0 && (
+                  <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs space-y-2.5">
+                    <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                      <h3 className="font-bold text-indigo-950">
+                        {uiCopy.perColumnTitle(activeMeta.letter, activeMeta.shortTitle)}
+                      </h3>
+                      <span className="text-[11px] text-slate-500">{uiCopy.optionalLabel}</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {formColumns[state.activeForm].map((colLabel, colIdx) => {
+                        const colColor =
+                          state.colorSettings.columnColors?.[state.activeForm]?.[colIdx];
+                        return (
+                          <div
+                            key={colIdx}
+                            className="flex items-center justify-between gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5"
+                          >
+                            <span className="truncate font-semibold text-slate-700">
+                              {colLabel}
+                            </span>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <input
+                                type="color"
+                                value={colColor || '#eff6ff'}
+                                onChange={(e) =>
+                                  handleColumnColorChange(state.activeForm, colIdx, e.target.value)
+                                }
+                                className="h-5 w-7 cursor-pointer rounded border border-slate-300 bg-white p-0.5"
+                              />
+                              {colColor && (
+                                <button
+                                  type="button"
+                                  title={uiCopy.removeColColorTitle}
+                                  onClick={() => clearColumnColor(state.activeForm, colIdx)}
+                                  className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* Page & Size Settings */}
                 <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs space-y-3">
@@ -3821,7 +4046,6 @@ export const ExamFormsManager: React.FC = () => {
                                             ...r,
                                             subject: entry.subject,
                                             grade: entry.grade,
-                                            receiveDate: r.receiveDate || entry.date,
                                           }
                                         : r
                                     ),
@@ -4906,11 +5130,10 @@ export const ExamFormsManager: React.FC = () => {
                                 }
                                 className="w-full rounded-lg border border-indigo-200 bg-indigo-50/60 px-2 py-1 text-[11px] font-semibold text-indigo-950"
                               >
-                                <option value="">{uiCopy.quickPickSubjectGradeDate}</option>
+                                <option value="">{uiCopy.quickPickSubjectGrade}</option>
                                 {examCatalog.entries.map((entry) => (
                                   <option key={entry.id} value={entry.id}>
                                     {entry.subject} — {entry.grade}
-                                    {entry.date ? ` (${formatKurdishDate(entry.date, lang)})` : ''}
                                   </option>
                                 ))}
                               </select>
@@ -4940,35 +5163,6 @@ export const ExamFormsManager: React.FC = () => {
                               </>
                             )}
                             <div className="grid grid-cols-2 gap-1.5">
-                              <input
-                                type="text"
-                                list="proctor-halls-datalist"
-                                value={localizeText(row.sectorOrHall)}
-                                onChange={(e) =>
-                                  updateAbsenceRowSmart(
-                                    activeAbsencePage.id,
-                                    row.id,
-                                    'sectorOrHall',
-                                    e.target.value
-                                  )
-                                }
-                                placeholder={t.examForms.forms.absences.fields.sectorOrHall}
-                                className="rounded-lg border border-slate-300 bg-white px-2 py-1"
-                              />
-                              <input
-                                type="text"
-                                value={row.studentFullName}
-                                onChange={(e) =>
-                                  updateAbsenceRowSmart(
-                                    activeAbsencePage.id,
-                                    row.id,
-                                    'studentFullName',
-                                    e.target.value
-                                  )
-                                }
-                                placeholder={t.examForms.forms.absences.fields.studentFullName}
-                                className="rounded-lg border border-slate-300 bg-white px-2 py-1"
-                              />
                               <input
                                 type="text"
                                 list={
@@ -5018,6 +5212,20 @@ export const ExamFormsManager: React.FC = () => {
                               />
                               <input
                                 type="text"
+                                value={row.studentFullName}
+                                onChange={(e) =>
+                                  updateAbsenceRowSmart(
+                                    activeAbsencePage.id,
+                                    row.id,
+                                    'studentFullName',
+                                    e.target.value
+                                  )
+                                }
+                                placeholder={t.examForms.forms.absences.fields.studentFullName}
+                                className="rounded-lg border border-slate-300 bg-white px-2 py-1"
+                              />
+                              <input
+                                type="text"
                                 value={row.absenceReason}
                                 onChange={(e) =>
                                   updateAbsenceRowSmart(
@@ -5057,7 +5265,7 @@ export const ExamFormsManager: React.FC = () => {
                                   )
                                 }
                                 placeholder={t.examForms.forms.absences.fields.signature}
-                                className="rounded-lg border border-slate-300 bg-white px-2 py-1"
+                                className="col-span-2 rounded-lg border border-slate-300 bg-white px-2 py-1"
                               />
                             </div>
                           </div>
@@ -6049,6 +6257,463 @@ export const ExamFormsManager: React.FC = () => {
                         }
                         className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
                       />
+                    </div>
+                  </div>
+                )}
+
+                {/* ---------- ز. COVER PAGE GENERATOR (بەرگ) ---------- */}
+                {state.activeForm === 'cover' && (
+                  <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs space-y-4 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                      <div>
+                        <h2 className="text-sm font-bold text-indigo-950">
+                          {t.examForms.formMeta.cover.fullTitle}
+                        </h2>
+                        <p className="text-[11px] text-slate-500">{uiCopy.coverCopy.subtitle}</p>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setState((prev) => ({
+                              ...prev,
+                              cover: {
+                                ...prev.cover,
+                                schoolName: prev.header.schoolName,
+                                academicYear: prev.header.academicYear,
+                                subtitle: prev.header.examCycle,
+                              },
+                            }))
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 font-semibold text-indigo-800 hover:bg-indigo-600 hover:text-white cursor-pointer"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          {uiCopy.coverCopy.copyFromHeaderBtn}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setState((prev) => ({
+                              ...prev,
+                              cover: {
+                                ...prev.cover,
+                                ministry: '',
+                                generalDirectorate: '',
+                                directorate: '',
+                                schoolName: '',
+                                formName: '',
+                                subtitle: '',
+                                academicYear: '',
+                                footerNote: '',
+                              },
+                            }))
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          {uiCopy.coverCopy.clearAllBtn}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Quick Pick Form Name from أ - و */}
+                    <div>
+                      <select
+                        value=""
+                        onChange={(e) => {
+                          if (!e.target.value) return;
+                          setState((prev) => ({
+                            ...prev,
+                            cover: { ...prev.cover, formName: e.target.value },
+                          }));
+                        }}
+                        className="w-full rounded-lg border border-indigo-200 bg-indigo-50/60 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-950"
+                      >
+                        <option value="">{uiCopy.coverCopy.pickExistingFormPlaceholder}</option>
+                        {formMeta
+                          .filter((m) => m.id !== 'cover')
+                          .map((m) => (
+                            <option key={m.id} value={m.fullTitle}>
+                              {m.letter}. {m.fullTitle}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+
+                    {/* Official Cover Text Inputs */}
+                    <div className="space-y-2.5">
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          {uiCopy.coverCopy.ministryLabel}
+                        </label>
+                        <input
+                          type="text"
+                          value={localizeText(state.cover.ministry)}
+                          onChange={(e) =>
+                            setState((prev) => ({
+                              ...prev,
+                              cover: { ...prev.cover, ministry: e.target.value },
+                            }))
+                          }
+                          placeholder={uiCopy.coverCopy.ministryPlaceholder}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          {uiCopy.coverCopy.generalDirLabel}
+                        </label>
+                        <input
+                          type="text"
+                          value={localizeText(state.cover.generalDirectorate)}
+                          onChange={(e) =>
+                            setState((prev) => ({
+                              ...prev,
+                              cover: { ...prev.cover, generalDirectorate: e.target.value },
+                            }))
+                          }
+                          placeholder={uiCopy.coverCopy.generalDirPlaceholder}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          {uiCopy.coverCopy.directorateLabel}
+                        </label>
+                        <input
+                          type="text"
+                          value={localizeText(state.cover.directorate)}
+                          onChange={(e) =>
+                            setState((prev) => ({
+                              ...prev,
+                              cover: { ...prev.cover, directorate: e.target.value },
+                            }))
+                          }
+                          placeholder={uiCopy.coverCopy.directoratePlaceholder}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          {uiCopy.coverCopy.schoolLabel}
+                        </label>
+                        <input
+                          type="text"
+                          value={localizeText(state.cover.schoolName)}
+                          onChange={(e) =>
+                            setState((prev) => ({
+                              ...prev,
+                              cover: { ...prev.cover, schoolName: e.target.value },
+                            }))
+                          }
+                          placeholder={uiCopy.coverCopy.schoolPlaceholder}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block font-semibold text-indigo-950 mb-1">
+                          {uiCopy.coverCopy.formNameLabel}
+                        </label>
+                        <input
+                          type="text"
+                          value={localizeText(state.cover.formName)}
+                          onChange={(e) =>
+                            setState((prev) => ({
+                              ...prev,
+                              cover: { ...prev.cover, formName: e.target.value },
+                            }))
+                          }
+                          placeholder={uiCopy.coverCopy.formNamePlaceholder}
+                          className="w-full rounded-lg border border-indigo-300 bg-white px-2.5 py-1.5 font-bold text-indigo-950"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">
+                            {uiCopy.coverCopy.subtitleLabel}
+                          </label>
+                          <input
+                            type="text"
+                            value={localizeText(state.cover.subtitle)}
+                            onChange={(e) =>
+                              setState((prev) => ({
+                                ...prev,
+                                cover: { ...prev.cover, subtitle: e.target.value },
+                              }))
+                            }
+                            placeholder={uiCopy.coverCopy.subtitlePlaceholder}
+                            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">
+                            {uiCopy.coverCopy.academicYearLabel}
+                          </label>
+                          <input
+                            type="text"
+                            value={localizeText(state.cover.academicYear)}
+                            onChange={(e) =>
+                              setState((prev) => ({
+                                ...prev,
+                                cover: { ...prev.cover, academicYear: e.target.value },
+                              }))
+                            }
+                            placeholder={uiCopy.coverCopy.academicYearPlaceholder}
+                            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          {uiCopy.coverCopy.footerNoteLabel}
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={localizeText(state.cover.footerNote)}
+                          onChange={(e) =>
+                            setState((prev) => ({
+                              ...prev,
+                              cover: { ...prev.cover, footerNote: e.target.value },
+                            }))
+                          }
+                          placeholder={uiCopy.coverCopy.footerNotePlaceholder}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Cover Logo Controls */}
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-indigo-950">
+                          {uiCopy.coverCopy.logoSectionTitle}
+                        </span>
+                        <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={state.cover.showLogo}
+                            onChange={(e) =>
+                              setState((prev) => ({
+                                ...prev,
+                                cover: { ...prev.cover, showLogo: e.target.checked },
+                              }))
+                            }
+                            className="h-4 w-4 accent-indigo-600"
+                          />
+                          {uiCopy.coverCopy.showLogoLabel}
+                        </label>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => coverLogoUploadRef.current?.click()}
+                          className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 font-semibold text-white hover:bg-purple-700 cursor-pointer"
+                        >
+                          <Upload className="h-3.5 w-3.5" />
+                          {uiCopy.coverCopy.uploadLogoBtn}
+                        </button>
+                        <input
+                          ref={coverLogoUploadRef}
+                          type="file"
+                          accept="image/*"
+                          onChange={handleCoverLogoFileChange}
+                          className="hidden"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleImportCoverLogo}
+                          className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 font-semibold text-indigo-800 hover:bg-indigo-600 hover:text-white cursor-pointer"
+                        >
+                          <ImageIcon className="h-3.5 w-3.5" />
+                          {uiCopy.coverCopy.importLogoBtn}
+                        </button>
+                        {state.cover.logoDataUrl && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setState((prev) => ({
+                                ...prev,
+                                cover: { ...prev.cover, logoDataUrl: null, showLogo: false },
+                              }))
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 font-semibold text-rose-700 hover:bg-rose-50 cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            {uiCopy.coverCopy.removeLogoBtn}
+                          </button>
+                        )}
+                      </div>
+
+                      {state.cover.logoDataUrl && (
+                        <div className="flex items-center gap-3 pt-1">
+                          <img
+                            src={state.cover.logoDataUrl}
+                            alt={uiCopy.logoPreviewAlt}
+                            className="h-12 w-12 rounded-lg border border-slate-200 bg-white object-contain p-1 shrink-0"
+                          />
+                          <div className="flex-1 space-y-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-semibold text-slate-600">
+                                {uiCopy.coverCopy.logoPlacementLabel}
+                              </span>
+                              {(
+                                [
+                                  { id: 'top', label: uiCopy.coverCopy.placeTop },
+                                  { id: 'above-title', label: uiCopy.coverCopy.placeAboveTitle },
+                                  { id: 'corners', label: uiCopy.coverCopy.placeCorners },
+                                ] as Array<{ id: CoverLogoPlacement; label: string }>
+                              ).map((pl) => (
+                                <button
+                                  key={pl.id}
+                                  type="button"
+                                  onClick={() =>
+                                    setState((prev) => ({
+                                      ...prev,
+                                      cover: { ...prev.cover, logoPlacement: pl.id },
+                                    }))
+                                  }
+                                  className={`rounded-md px-2 py-1 text-[11px] font-semibold cursor-pointer ${
+                                    state.cover.logoPlacement === pl.id
+                                      ? 'bg-indigo-600 text-white'
+                                      : 'border border-slate-300 bg-white text-slate-700 hover:border-indigo-300'
+                                  }`}
+                                >
+                                  {pl.label}
+                                </button>
+                              ))}
+                            </div>
+                            <LogoSizeControl
+                              label={uiCopy.coverCopy.logoSizeLabel}
+                              value={state.cover.logoSize}
+                              min={20}
+                              max={280}
+                              defaultSize={88}
+                              formattedValue={formatNum(state.cover.logoSize)}
+                              accentClass="accent-indigo-600"
+                              onChange={(nextSize) =>
+                                setState((prev) => ({
+                                  ...prev,
+                                  cover: { ...prev.cover, logoSize: nextSize },
+                                }))
+                              }
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* White Cover Frame & Ink Style */}
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
+                      <span className="block font-bold text-indigo-950">
+                        {uiCopy.coverCopy.styleSectionTitle}
+                      </span>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-slate-600">
+                          {uiCopy.coverCopy.borderStyleLabel}
+                        </span>
+                        {(
+                          [
+                            { id: 'double-classic', label: uiCopy.coverCopy.borderDouble },
+                            { id: 'single', label: uiCopy.coverCopy.borderSingle },
+                            { id: 'none', label: uiCopy.coverCopy.borderNone },
+                          ] as Array<{ id: CoverBorderStyle; label: string }>
+                        ).map((bs) => (
+                          <button
+                            key={bs.id}
+                            type="button"
+                            onClick={() =>
+                              setState((prev) => ({
+                                ...prev,
+                                cover: { ...prev.cover, borderStyle: bs.id },
+                              }))
+                            }
+                            className={`rounded-md px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                              state.cover.borderStyle === bs.id
+                                ? 'bg-indigo-600 text-white'
+                                : 'border border-slate-300 bg-white text-slate-700 hover:border-indigo-300'
+                            }`}
+                          >
+                            {bs.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-semibold text-slate-600">
+                            {uiCopy.coverCopy.inkColorLabel}
+                          </span>
+                          {['#0f172a', '#0f1e38', '#065f46', '#4c1d95'].map((swatch) => (
+                            <button
+                              key={swatch}
+                              type="button"
+                              onClick={() =>
+                                setState((prev) => ({
+                                  ...prev,
+                                  cover: { ...prev.cover, accentColor: swatch },
+                                }))
+                              }
+                              className={`h-5 w-5 rounded-full border-2 cursor-pointer ${
+                                state.cover.accentColor === swatch
+                                  ? 'border-amber-500 scale-110'
+                                  : 'border-slate-300'
+                              }`}
+                              style={{ backgroundColor: swatch }}
+                            />
+                          ))}
+                          <input
+                            type="color"
+                            value={state.cover.accentColor || '#0f172a'}
+                            onChange={(e) =>
+                              setState((prev) => ({
+                                ...prev,
+                                cover: { ...prev.cover, accentColor: e.target.value },
+                              }))
+                            }
+                            className="h-6 w-7 cursor-pointer rounded border border-slate-300 bg-white p-0.5"
+                          />
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          <span className="font-semibold text-slate-600">
+                            {uiCopy.a4OrientationLabel}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setState((prev) => ({ ...prev, orientation: 'portrait' }))
+                            }
+                            className={`rounded-md px-2 py-1 text-[11px] font-semibold cursor-pointer ${
+                              state.orientation === 'portrait'
+                                ? 'bg-indigo-600 text-white'
+                                : 'border border-slate-300 bg-white text-slate-700'
+                            }`}
+                          >
+                            {uiCopy.portraitShort}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setState((prev) => ({ ...prev, orientation: 'landscape' }))
+                            }
+                            className={`rounded-md px-2 py-1 text-[11px] font-semibold cursor-pointer ${
+                              state.orientation === 'landscape'
+                                ? 'bg-indigo-600 text-white'
+                                : 'border border-slate-300 bg-white text-slate-700'
+                            }`}
+                          >
+                            {uiCopy.landscapeShort}
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 )}
