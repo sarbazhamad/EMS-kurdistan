@@ -208,6 +208,7 @@ export interface ExamFormsState {
     printAllPages: boolean;
     mirrorFromFirstHall?: boolean;
     noAutoDateMigrated?: boolean;
+    scheduleDateRestoredMigrated?: boolean;
     pages: SectorAbsencePage[];
     rows: SectorAbsenceRow[];
     hallGrades?: Record<string, string[]>;

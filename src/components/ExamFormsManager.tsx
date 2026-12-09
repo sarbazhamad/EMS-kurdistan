@@ -331,7 +331,7 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
     thisHall: 'ئەم هۆڵە',
     buildAllHallsBtn: (n) => `بنیاتنانی هەموو هۆڵەکان (${n})`,
     autoCompleteBtn: 'تەواوکردنی خۆکار',
-    autoCompleteTitle: 'تەواوکردنی پۆل، بابەت و چاودێری ڕیزە هەبووەکان',
+    autoCompleteTitle: 'تەواوکردنی پۆل، بابەت، بەروار و چاودێری ڕیزە هەبووەکان',
     addHallPageBtn: 'لاپەڕەی هۆڵ',
     hallPagesCountLabel: (n) => `لاپەڕەکانی هۆڵ / کەرتەکان (${n} لاپەڕە):`,
     printAllPagesToggle: 'پیشاندان و چاپکردنی هەموو لاپەڕەکان پێکەوە',
@@ -1115,10 +1115,38 @@ export const ExamFormsManager: React.FC = () => {
 
   const refreshLinkedSchedules = (notify = false) => {
     const proc = loadSavedProctoringForForms(lang);
+    const exam = loadSavedExamScheduleForForms(lang);
     setProctoringSource(proc);
     setExamCatalog(extractExamScheduleCatalog(lang));
     applyLiveProctorsToDailyPages(proc);
     syncHallGradesFromProctoring(proc);
+    setState((prev) => {
+      let changed = false;
+      const nextPages = prev.absences.pages.map((p) => ({
+        ...p,
+        rows: p.rows.map((r) => {
+          if (r.examDate.trim() || !r.subject.trim()) return r;
+          const resolvedDate = resolveDateForSubjectAndGrade(exam, r.subject, r.gradeSection);
+          if (!resolvedDate) return r;
+          changed = true;
+          const hallName = r.sectorOrHall.trim() || p.sectorOrHall;
+          const resolvedProctor =
+            !r.sectorProctor.trim() && hallName
+              ? resolveProctorsForSectorAndDate(proc, resolvedDate, hallName)
+              : '';
+          return {
+            ...r,
+            examDate: resolvedDate,
+            sectorProctor: resolvedProctor || r.sectorProctor,
+          };
+        }),
+      }));
+      if (!changed) return prev;
+      return {
+        ...prev,
+        absences: { ...prev.absences, pages: nextPages },
+      };
+    });
     if (notify) {
       showToast(uiCopy.toasts.schedulesRefreshed);
     }
@@ -2086,7 +2114,7 @@ export const ExamFormsManager: React.FC = () => {
               ...r,
               subject: entry.subject,
               gradeSection: entry.grade,
-              examDate: r.examDate,
+              examDate: entry.date || r.examDate,
               sectorProctor: resolvedProctor || r.sectorProctor,
             };
           }),
@@ -2151,7 +2179,7 @@ export const ExamFormsManager: React.FC = () => {
         studentFullName: '',
         gradeSection: gradeName,
         subject,
-        examDate: '',
+        examDate,
         absenceReason: '',
         sectorProctor,
         signature: '',
@@ -2492,32 +2520,38 @@ export const ExamFormsManager: React.FC = () => {
                 if (matchedSubject) {
                   updated.subject = matchedSubject;
                 }
-              } else if (updated.subject.trim() && updated.sectorOrHall.trim() && !updated.sectorProctor.trim()) {
+              } else if (updated.subject.trim()) {
                 const matchedDate = resolveDateForSubjectAndGrade(
                   exam,
                   updated.subject,
                   value
                 );
                 if (matchedDate) {
-                  const matchedProctor = resolveProctorsForSectorAndDate(
-                    proc,
-                    matchedDate,
-                    updated.sectorOrHall
-                  );
-                  if (matchedProctor) updated.sectorProctor = matchedProctor;
+                  updated.examDate = matchedDate;
+                  if (updated.sectorOrHall.trim() && !updated.sectorProctor.trim()) {
+                    const matchedProctor = resolveProctorsForSectorAndDate(
+                      proc,
+                      matchedDate,
+                      updated.sectorOrHall
+                    );
+                    if (matchedProctor) updated.sectorProctor = matchedProctor;
+                  }
                 }
               }
             } else if (field === 'subject') {
-              if (updated.sectorOrHall.trim() && !updated.sectorProctor.trim()) {
-                const matchedDate = resolveDateForSubjectAndGrade(
-                  exam,
-                  value,
-                  updated.gradeSection
-                );
-                if (matchedDate) {
+              const matchedDate = resolveDateForSubjectAndGrade(
+                exam,
+                value,
+                updated.gradeSection
+              );
+              if (matchedDate) {
+                if (!updated.examDate.trim()) {
+                  updated.examDate = matchedDate;
+                }
+                if (updated.sectorOrHall.trim() && !updated.sectorProctor.trim()) {
                   const matchedProctor = resolveProctorsForSectorAndDate(
                     proc,
-                    matchedDate,
+                    updated.examDate.trim() || matchedDate,
                     updated.sectorOrHall
                   );
                   if (matchedProctor) updated.sectorProctor = matchedProctor;
@@ -5229,10 +5263,11 @@ export const ExamFormsManager: React.FC = () => {
                                 }
                                 className="w-full rounded-lg border border-indigo-200 bg-indigo-50/60 px-2 py-1 text-[11px] font-semibold text-indigo-950"
                               >
-                                <option value="">{uiCopy.quickPickSubjectGrade}</option>
+                                <option value="">{uiCopy.quickPickSubjectGradeDate}</option>
                                 {examCatalog.entries.map((entry) => (
                                   <option key={entry.id} value={entry.id}>
                                     {entry.subject} — {entry.grade}
+                                    {entry.date ? ` (${entry.date})` : ''}
                                   </option>
                                 ))}
                               </select>

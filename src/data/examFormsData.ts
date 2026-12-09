@@ -773,7 +773,7 @@ export function buildAbsenceRowsFromSchedules(options?: {
                 studentFullName: existingMatch.studentFullName ?? '',
                 gradeSection: gradeName,
                 subject: subject || existingMatch.subject || '',
-                examDate: existingMatch.examDate ?? '',
+                examDate: examRow.date || existingMatch.examDate || '',
                 absenceReason: existingMatch.absenceReason ?? '',
                 sectorProctor: proctorNames || existingMatch.sectorProctor || '',
                 signature: existingMatch.signature ?? '',
@@ -786,7 +786,7 @@ export function buildAbsenceRowsFromSchedules(options?: {
               studentFullName: '',
               gradeSection: gradeName,
               subject,
-              examDate: '',
+              examDate: examRow.date,
               absenceReason: '',
               sectorProctor: proctorNames,
               signature: '',
@@ -804,7 +804,7 @@ export function buildAbsenceRowsFromSchedules(options?: {
                 studentFullName: existingMatch.studentFullName ?? '',
                 gradeSection: item.grade,
                 subject: item.subject,
-                examDate: existingMatch.examDate ?? '',
+                examDate: examRow.date || existingMatch.examDate || '',
                 absenceReason: existingMatch.absenceReason ?? '',
                 sectorProctor: proctorNames || existingMatch.sectorProctor || '',
                 signature: existingMatch.signature ?? '',
@@ -817,7 +817,7 @@ export function buildAbsenceRowsFromSchedules(options?: {
               studentFullName: '',
               gradeSection: item.grade,
               subject: item.subject,
-              examDate: '',
+              examDate: examRow.date,
               absenceReason: '',
               sectorProctor: proctorNames,
               signature: '',
@@ -831,7 +831,7 @@ export function buildAbsenceRowsFromSchedules(options?: {
           studentFullName: '',
           gradeSection: '',
           subject: '',
-          examDate: '',
+          examDate: examRow.date,
           absenceReason: '',
           sectorProctor: proctorNames,
           signature: '',
@@ -943,7 +943,7 @@ export function buildRowsForSingleHall(options: {
               studentFullName: existingMatch.studentFullName ?? '',
               gradeSection: gradeName,
               subject: subject || existingMatch.subject || '',
-              examDate: existingMatch.examDate ?? '',
+              examDate: examRow.date || existingMatch.examDate || '',
               absenceReason: existingMatch.absenceReason ?? '',
               sectorProctor: proctorNames || existingMatch.sectorProctor || '',
               signature: existingMatch.signature ?? '',
@@ -956,7 +956,7 @@ export function buildRowsForSingleHall(options: {
             studentFullName: '',
             gradeSection: gradeName,
             subject,
-            examDate: '',
+            examDate: examRow.date,
             absenceReason: '',
             sectorProctor: proctorNames,
             signature: '',
@@ -974,7 +974,7 @@ export function buildRowsForSingleHall(options: {
               studentFullName: existingMatch.studentFullName ?? '',
               gradeSection: item.grade,
               subject: item.subject,
-              examDate: existingMatch.examDate ?? '',
+              examDate: examRow.date || existingMatch.examDate || '',
               absenceReason: existingMatch.absenceReason ?? '',
               sectorProctor: proctorNames || existingMatch.sectorProctor || '',
               signature: existingMatch.signature ?? '',
@@ -987,7 +987,7 @@ export function buildRowsForSingleHall(options: {
             studentFullName: '',
             gradeSection: item.grade,
             subject: item.subject,
-            examDate: '',
+            examDate: examRow.date,
             absenceReason: '',
             sectorProctor: proctorNames,
             signature: '',
@@ -1001,7 +1001,7 @@ export function buildRowsForSingleHall(options: {
         studentFullName: '',
         gradeSection: '',
         subject: '',
-        examDate: '',
+        examDate: examRow.date,
         absenceReason: '',
         sectorProctor: proctorNames,
         signature: '',
@@ -1113,7 +1113,7 @@ export function autoCompleteAbsenceRows(
       ...row,
       gradeSection: gradeSection || row.gradeSection,
       subject: subject || row.subject,
-      examDate: row.examDate,
+      examDate: lookupDate || row.examDate,
       sectorProctor: sectorProctor || row.sectorProctor,
     };
   });
@@ -1374,6 +1374,7 @@ export function createInitialExamFormsState(lang: AppLanguage = 'ckb'): ExamForm
       printAllPages: false,
       mirrorFromFirstHall: true,
       noAutoDateMigrated: true,
+      scheduleDateRestoredMigrated: true,
       pages: absencePages,
       hallGrades: initialHallGrades,
       committeeRepName: TRANSLATIONS[lang].examForms.forms.absences.committeeRepLabel,
@@ -1590,18 +1591,42 @@ export function normalizeExamFormsState(
           ? raw.absences.activePageId
           : validAbsencePages[0]?.id ?? '';
 
-      const shouldClearLegacyAutoDates = !raw.absences?.noAutoDateMigrated;
-      const migratedAbsencePages = shouldClearLegacyAutoDates
+      const shouldRestoreScheduleDates = !raw.absences?.scheduleDateRestoredMigrated;
+      const savedExamForDates = shouldRestoreScheduleDates
+        ? loadSavedExamScheduleForForms(lang)
+        : null;
+      const savedProcForDates = shouldRestoreScheduleDates
+        ? loadSavedProctoringForForms(lang)
+        : null;
+      const fillMissingScheduleDate = (r: SectorAbsenceRow, fallbackHall?: string): SectorAbsenceRow => {
+        if (!savedExamForDates || r.examDate.trim()) return r;
+        const resolvedDate = r.subject.trim()
+          ? resolveDateForSubjectAndGrade(savedExamForDates, r.subject, r.gradeSection)
+          : '';
+        if (!resolvedDate) return r;
+        const hallName = r.sectorOrHall.trim() || fallbackHall || '';
+        const resolvedProctor =
+          !r.sectorProctor.trim() && savedProcForDates && hallName
+            ? resolveProctorsForSectorAndDate(savedProcForDates, resolvedDate, hallName)
+            : '';
+        return {
+          ...r,
+          examDate: resolvedDate,
+          sectorProctor: resolvedProctor || r.sectorProctor,
+        };
+      };
+
+      const migratedAbsencePages = shouldRestoreScheduleDates
         ? validAbsencePages.map((p) => ({
             ...p,
-            rows: p.rows.map((r) => ({ ...r, examDate: '' })),
+            rows: p.rows.map((r) => fillMissingScheduleDate(r, p.sectorOrHall)),
           }))
         : validAbsencePages;
       const rawAbsenceRows = Array.isArray(raw.absences?.rows)
         ? raw.absences.rows
         : base.absences.rows;
-      const migratedAbsenceRows = shouldClearLegacyAutoDates
-        ? rawAbsenceRows.map((r) => ({ ...r, examDate: '' }))
+      const migratedAbsenceRows = shouldRestoreScheduleDates
+        ? rawAbsenceRows.map((r) => fillMissingScheduleDate(r))
         : rawAbsenceRows;
 
       return {
@@ -1612,6 +1637,7 @@ export function normalizeExamFormsState(
         printAllPages: Boolean(raw.absences?.printAllPages),
         mirrorFromFirstHall: raw.absences?.mirrorFromFirstHall ?? true,
         noAutoDateMigrated: true,
+        scheduleDateRestoredMigrated: true,
         pages: migratedAbsencePages,
         rows: migratedAbsenceRows,
       };
