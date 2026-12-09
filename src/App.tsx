@@ -10,11 +10,12 @@ import { ExamScheduleBuilder } from './components/ExamScheduleBuilder';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ProctoringScheduler } from './components/ProctoringScheduler';
 import { PWAInstallBanner, PWAInstallButton } from './components/PWAInstallButton';
+import { StudentHallDistributor } from './components/StudentHallDistributor';
 import { WelcomeSplash } from './components/WelcomeSplash';
 import { useLanguage } from './contexts/LanguageContext';
 import { AppLanguage, LANGUAGE_OPTIONS } from './i18n/translations';
 
-type ActiveModule = 'proctoring' | 'exam-schedule' | 'exam-forms';
+type ActiveModule = 'proctoring' | 'exam-schedule' | 'exam-forms' | 'student-seating';
 
 export default function App() {
   const { lang, setLang, dir, t } = useLanguage();
@@ -92,6 +93,18 @@ export default function App() {
             >
               {t.shell.nav.examForms}
             </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveModule('student-seating')}
+              className={`rounded-lg px-3.5 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                activeModule === 'student-seating'
+                  ? 'bg-violet-400 text-slate-950 font-bold shadow-md ring-2 ring-violet-200/80'
+                  : 'bg-white/10 text-slate-100 hover:bg-violet-500/25 hover:text-white'
+              }`}
+            >
+              {t.shell.nav.studentSeating}
+            </button>
           </nav>
 
           {/* Zone 3: Language Switcher & Primary PWA Install Action */}
@@ -120,7 +133,7 @@ export default function App() {
         </div>
 
         {/* Compact / Mobile Module Switcher Bar */}
-        <div className="grid grid-cols-3 lg:hidden border-t border-slate-700/60 bg-slate-900/60 px-3 py-1.5 gap-1.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:hidden border-t border-slate-700/60 bg-slate-900/60 px-3 py-1.5 gap-1.5">
           <button
             type="button"
             onClick={() => setActiveModule('proctoring')}
@@ -154,6 +167,17 @@ export default function App() {
           >
             {t.shell.nav.examFormsShort}
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveModule('student-seating')}
+            className={`rounded-md py-1.5 px-2 text-xs font-bold transition-colors truncate cursor-pointer ${
+              activeModule === 'student-seating'
+                ? 'bg-violet-400 text-slate-950 shadow-xs'
+                : 'bg-white/10 text-slate-100 hover:bg-white/20'
+            }`}
+          >
+            {t.shell.nav.studentSeatingShort}
+          </button>
         </div>
       </header>
 
@@ -163,8 +187,10 @@ export default function App() {
           <ProctoringScheduler />
         ) : activeModule === 'exam-schedule' ? (
           <ExamScheduleBuilder />
-        ) : (
+        ) : activeModule === 'exam-forms' ? (
           <ExamFormsManager />
+        ) : (
+          <StudentHallDistributor />
         )}
       </main>
 
