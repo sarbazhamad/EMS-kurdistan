@@ -1332,6 +1332,7 @@ export function createInitialExamFormsState(lang: AppLanguage = 'ckb'): ExamForm
 
     /* ب. تۆماری وەرگرتن و پێدانی تیانووس بە مامۆستای بابەت لەلایەن لیژنەی ووردبینی */
     bookletProctor: {
+      noAutoDateMigrated: true,
       note: d.bookletProctorNote,
       rows: Array.from({ length: 6 }, (_, i) => ({
         id: `bp_${i + 1}`,
@@ -1549,13 +1550,19 @@ export function normalizeExamFormsState(
         typeof rawNote === 'string' && legacyBookletProctorNotes.has(rawNote.trim())
           ? base.bookletProctor.note
           : rawNote ?? base.bookletProctor.note;
+      const shouldClearLegacyBookletProctorDates = !raw.bookletProctor?.noAutoDateMigrated;
+      const rawProctorRows = Array.isArray(raw.bookletProctor?.rows)
+        ? raw.bookletProctor.rows
+        : base.bookletProctor.rows;
+      const migratedProctorRows = shouldClearLegacyBookletProctorDates
+        ? rawProctorRows.map((r) => ({ ...r, receiveDate: '', returnDate: '' }))
+        : rawProctorRows;
       return {
         ...base.bookletProctor,
         ...(raw.bookletProctor || {}),
+        noAutoDateMigrated: true,
         note: migratedNote,
-        rows: Array.isArray(raw.bookletProctor?.rows)
-          ? raw.bookletProctor.rows
-          : base.bookletProctor.rows,
+        rows: migratedProctorRows,
       };
     })(),
     bookletTeacher: {

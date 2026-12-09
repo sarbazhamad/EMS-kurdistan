@@ -152,7 +152,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
   const hasLogo = Boolean(state.logo?.show && state.logo?.dataUrl);
   const logoPos = state.logo?.position ?? 'right';
 
-  const renderOfficialHeader = (customTitle?: string, dayBadge?: string) => (
+  const renderOfficialHeader = (customTitle?: string, dayBadge?: string, compact = false) => (
     <div
       style={{
         position: 'relative',
@@ -160,17 +160,21 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
         zIndex: 2,
         backgroundColor: palette.headerBg,
         color: palette.headerText,
-        borderBottom: `3px solid ${palette.accent}`,
+        borderBottom: compact ? `2.5px solid ${palette.accent}` : `3px solid ${palette.accent}`,
         borderRadius: state.printTheme === 'formal-bw' && !cs?.useCustomColors ? '0px' : '8px',
         padding:
           state.printTheme === 'formal-bw' && !cs?.useCustomColors
-            ? '6px 4px 12px 4px'
+            ? compact
+              ? '4px 4px 8px 4px'
+              : '6px 4px 12px 4px'
+            : compact
+            ? '7px 14px'
             : '12px 18px',
-        marginBottom: '14px',
+        marginBottom: compact ? '8px' : '14px',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: '14px',
+        gap: compact ? '10px' : '14px',
       }}
     >
       {/* Start: Logo (if start/both) + Directorate & School */}
@@ -180,8 +184,8 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
           display: 'flex',
           alignItems: 'center',
           gap: '10px',
-          fontSize: `${Math.max(10.5, state.fontSize - 0.5)}px`,
-          lineHeight: 1.75,
+          fontSize: `${Math.max(compact ? 9.5 : 10.5, state.fontSize - (compact ? 1 : 0.5))}px`,
+          lineHeight: compact ? 1.45 : 1.75,
         }}
       >
         {hasLogo && (logoPos === 'right' || logoPos === 'both') && renderLogo()}
@@ -205,7 +209,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
-          gap: '4px',
+          gap: compact ? '2px' : '4px',
         }}
       >
         {hasLogo && logoPos === 'center' && renderLogo()}
@@ -213,11 +217,11 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
           style={{
             position: 'relative',
             zIndex: 2,
-            fontSize: `${state.fontSize + 4.5}px`,
+            fontSize: `${state.fontSize + (compact ? 2.5 : 4.5)}px`,
             fontWeight: 800,
             color: palette.subTitleColor,
             fontFamily: headingFont,
-            lineHeight: 1.4,
+            lineHeight: compact ? 1.3 : 1.4,
           }}
         >
           {customTitle || resolvedFormTitle}
@@ -226,7 +230,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
           style={{
             position: 'relative',
             zIndex: 2,
-            fontSize: `${Math.max(10, state.fontSize - 1)}px`,
+            fontSize: `${Math.max(compact ? 9 : 10, state.fontSize - (compact ? 1.5 : 1))}px`,
             marginTop: '1px',
             opacity: 0.9,
           }}
@@ -244,8 +248,8 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
           justifyContent: 'flex-end',
           gap: '10px',
           textAlign: isRtl ? 'left' : 'right',
-          fontSize: `${Math.max(10.5, state.fontSize - 0.5)}px`,
-          lineHeight: 1.75,
+          fontSize: `${Math.max(compact ? 9.5 : 10.5, state.fontSize - (compact ? 1 : 0.5))}px`,
+          lineHeight: compact ? 1.45 : 1.75,
         }}
       >
         <div style={{ position: 'relative', zIndex: 2, minWidth: 0 }}>
@@ -263,21 +267,21 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
     </div>
   );
 
-  const renderStandardFooter = (leftLabel?: string) => (
+  const renderStandardFooter = (leftLabel?: string, compact = false) => (
     <div
       style={{
         display: 'grid',
         gridTemplateColumns: leftLabel ? 'repeat(3, 1fr)' : 'repeat(2, 1fr)',
-        gap: '18px',
-        paddingTop: '14px',
+        gap: compact ? '12px' : '18px',
+        paddingTop: compact ? '8px' : '14px',
         borderTop: `1.5px solid ${palette.border}`,
-        fontSize: `${state.fontSize}px`,
+        fontSize: `${compact ? Math.max(10.5, state.fontSize - 1) : state.fontSize}px`,
       }}
     >
       {leftLabel && (
         <div style={{ textAlign: 'center' }}>
           <div style={{ fontWeight: 700, color: palette.primary }}>{leftLabel}</div>
-          <div style={{ marginTop: '28px', color: '#64748b', fontSize: '11px' }}>
+          <div style={{ marginTop: compact ? '14px' : '28px', color: '#64748b', fontSize: compact ? '10px' : '11px' }}>
             {extra.nameAndSign}: ....................................
           </div>
         </div>
@@ -286,7 +290,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
         <div style={{ fontWeight: 700, color: palette.primary }}>
           {localizeText(state.header.committeeChairName)}
         </div>
-        <div style={{ marginTop: '28px', color: '#64748b', fontSize: '11px' }}>
+        <div style={{ marginTop: compact ? '14px' : '28px', color: '#64748b', fontSize: compact ? '10px' : '11px' }}>
           {t.examForms.sheet.signatureLine} ....................................
         </div>
       </div>
@@ -294,25 +298,25 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
         <div style={{ fontWeight: 700, color: palette.primary }}>
           {t.examForms.sheet.principalTitle}
         </div>
-        <div style={{ marginTop: '4px', fontWeight: 700 }}>
+        <div style={{ marginTop: compact ? '2px' : '4px', fontWeight: 700 }}>
           {localizeText(state.header.principalName)}
         </div>
-        <div style={{ marginTop: '14px', color: '#64748b', fontSize: '11px' }}>
+        <div style={{ marginTop: compact ? '6px' : '14px', color: '#64748b', fontSize: compact ? '10px' : '11px' }}>
           {extra.signAndStamp}: ....................................
         </div>
       </div>
     </div>
   );
 
-  const renderNoteBox = (note: string) =>
+  const renderNoteBox = (note: string, compact = false) =>
     note ? (
       <div
         style={{
           backgroundColor: palette.boxBg,
           border: `1px solid ${palette.border}`,
           borderRadius: '6px',
-          padding: '8px 12px',
-          fontSize: `${Math.max(10, state.fontSize - 0.5)}px`,
+          padding: compact ? '4px 10px' : '8px 12px',
+          fontSize: `${Math.max(9.5, state.fontSize - (compact ? 1.5 : 0.5))}px`,
           color: '#334155',
         }}
       >
@@ -1425,25 +1429,20 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
     );
   }
 
-  const estimateRowHeight = (cells: string[], colCharBudgets: number[]): number => {
-    const baseHeight = Math.max(
-      state.minBlankWriteHeight,
-      state.rowPadding * 2 + Math.ceil(state.fontSize * 1.75)
-    );
-    const widthFactor = state.orientation === 'portrait' ? 0.72 : 1;
+  const estimateExtraLines = (cells: string[], colCharBudgets: number[]): number => {
+    const widthFactor = state.orientation === 'portrait' ? 0.9 : 1.25;
     let maxLines = 1;
     cells.forEach((raw, i) => {
       const text = (raw ?? '').trim();
       if (!text) return;
-      const charBudget = Math.max(6, Math.round((colCharBudgets[i] ?? 16) * widthFactor));
+      const charBudget = Math.max(8, Math.round((colCharBudgets[i] ?? 18) * widthFactor));
       const lines = text.split('\n').reduce((sum, part) => {
         const len = part.trim().length;
         return sum + Math.max(1, Math.ceil(len / charBudget));
       }, 0);
       if (lines > maxLines) maxLines = lines;
     });
-    const textHeight = state.rowPadding * 2 + maxLines * Math.ceil(state.fontSize * 1.55);
-    return Math.max(baseHeight, textHeight) + 2;
+    return maxLines;
   };
 
   const paginateRowsForA4 = <T,>(
@@ -1456,13 +1455,48 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
       return [{ rows: [], startIndex: 0 }];
     }
 
-    const pageUsableHeight = state.orientation === 'landscape' ? 695 : 1035;
-    const headerAndChrome = 108 + options.theadHeight + 32;
-    const regularBudget = Math.max(180, pageUsableHeight - headerAndChrome);
-    const reservedTail = (options.hasNote ? 54 : 0) + options.footerHeight + 22;
-    const lastPageBudget = Math.max(120, regularBudget - reservedTail);
+    const explicitLimit =
+      typeof state.rowsPerPage === 'number' && state.rowsPerPage >= 10 ? state.rowsPerPage : 0;
 
-    const rowHeights = rows.map((r) => estimateRowHeight(getCells(r), colCharBudgets));
+    if (explicitLimit > 0) {
+      const chunks: Array<{ rows: T[]; startIndex: number }> = [];
+      for (let i = 0; i < rows.length; i += explicitLimit) {
+        chunks.push({ rows: rows.slice(i, i + explicitLimit), startIndex: i });
+      }
+      return chunks;
+    }
+
+    // Auto mode: pack 15-20+ rows comfortably per A4 page (never splitting at tiny 6-10 row counts)
+    const isPortrait = state.orientation === 'portrait';
+    const maxAutoRows = isPortrait ? 22 : 20;
+    const minAutoRows = 15;
+
+    const lineCounts = rows.map((r) => estimateExtraLines(getCells(r), colCharBudgets));
+    const hasHeavyMultiline = lineCounts.some((lines) => lines >= 3);
+
+    if (!hasHeavyMultiline) {
+      // Single page up to 20 rows (or 22 in portrait)
+      if (rows.length <= maxAutoRows) {
+        return [{ rows, startIndex: 0 }];
+      }
+      const chunkSize = isPortrait ? 20 : 20;
+      const chunks: Array<{ rows: T[]; startIndex: number }> = [];
+      for (let i = 0; i < rows.length; i += chunkSize) {
+        chunks.push({ rows: rows.slice(i, i + chunkSize), startIndex: i });
+      }
+      return chunks;
+    }
+
+    const hasCenterLogo = Boolean(
+      state.logo?.show && state.logo?.dataUrl && state.logo.position === 'center'
+    );
+    const pageUsableHeight = isPortrait ? 1045 : 705;
+    const compactHeaderAndChrome = 68 + (hasCenterLogo ? 50 : 0) + Math.max(30, options.theadHeight - 8) + 22;
+    const regularBudget = Math.max(360, pageUsableHeight - compactHeaderAndChrome);
+    const compactTail = (options.hasNote ? 28 : 0) + Math.round(options.footerHeight * 0.65) + 14;
+    const lastPageBudget = Math.max(300, regularBudget - compactTail);
+
+    const rowHeights = lineCounts.map((lines) => 22 + Math.max(0, lines - 1) * 14);
 
     const chunks: Array<{ rows: T[]; heights: number[]; startIndex: number }> = [];
     let currentRows: T[] = [];
@@ -1472,7 +1506,9 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
 
     rows.forEach((row, idx) => {
       const h = rowHeights[idx];
-      if (currentRows.length > 0 && currentSum + h > regularBudget) {
+      const hitMax = currentRows.length >= maxAutoRows;
+      const hitHeight = currentRows.length >= minAutoRows && currentSum + h > regularBudget;
+      if (currentRows.length > 0 && (hitMax || hitHeight)) {
         chunks.push({ rows: currentRows, heights: currentHeights, startIndex: chunkStart });
         currentRows = [row];
         currentHeights = [h];
@@ -1489,17 +1525,16 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
       chunks.push({ rows: currentRows, heights: currentHeights, startIndex: chunkStart });
     }
 
-    // Ensure the last page leaves enough vertical room for the note box and signature footer
     while (chunks.length > 0) {
       const last = chunks[chunks.length - 1];
       const lastSum = last.heights.reduce((a, b) => a + b, 0);
-      if (lastSum <= lastPageBudget || last.rows.length <= 1) {
+      if (lastSum <= lastPageBudget || last.rows.length <= minAutoRows) {
         break;
       }
       const spilledRows: T[] = [];
       const spilledHeights: number[] = [];
       let runningSum = lastSum;
-      while (last.rows.length > 1 && runningSum > lastPageBudget) {
+      while (last.rows.length > minAutoRows && runningSum > lastPageBudget) {
         const poppedRow = last.rows.pop()!;
         const poppedHeight = last.heights.pop()!;
         spilledRows.unshift(poppedRow);
@@ -1517,6 +1552,79 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
     return chunks.map(({ rows: chunkRows, startIndex }) => ({ rows: chunkRows, startIndex }));
   };
 
+  const getPaginatedPageLayout = (
+    pageRowCount: number,
+    isLast: boolean,
+    options: { hasNote: boolean; footerHeight: number; theadHeight: number; baseFontSize: number }
+  ) => {
+    const isDense = pageRowCount > 10;
+    if (!isDense) {
+      return {
+        compactChrome: false,
+        sheetPadding: '22px 26px',
+        tableFontSize: options.baseFontSize,
+        pageCellStyle: cellStyle,
+        pageThStyle: thStyle,
+        contentGap: 14,
+        bottomMarginTop: 14,
+      };
+    }
+
+    const hasCenterLogo = Boolean(
+      state.logo?.show && state.logo?.dataUrl && state.logo.position === 'center'
+    );
+    const outerAndBorder = 28; // 12px top + 12px bottom + 4px border
+    const headerReserve = (hasCenterLogo ? 108 : 58) + 8;
+    const theadReserve = Math.max(30, options.theadHeight - 10);
+    const bottomBadgeReserve = 22;
+    const tailReserve = isLast
+      ? (options.hasNote ? 28 : 0) + Math.round(options.footerHeight * 0.68) + 12
+      : 0;
+
+    const availBodyHeight = Math.max(
+      240,
+      sheetMinHeight - outerAndBorder - headerReserve - theadReserve - bottomBadgeReserve - tailReserve
+    );
+    const perRowBudget = Math.floor(availBodyHeight / Math.max(1, pageRowCount));
+
+    const padY =
+      perRowBudget <= 23
+        ? 1.5
+        : perRowBudget <= 28
+        ? Math.min(state.rowPadding, 2)
+        : perRowBudget <= 36
+        ? Math.min(state.rowPadding, 4)
+        : Math.min(state.rowPadding, 7);
+
+    const rowHeight = Math.max(
+      18,
+      Math.min(state.minBlankWriteHeight, Math.max(18, perRowBudget - 2))
+    );
+
+    const fontReduction =
+      perRowBudget <= 23 ? 2 : perRowBudget <= 28 ? 1.5 : perRowBudget <= 36 ? 0.5 : 0;
+    const tableFontSize = Math.max(9.5, options.baseFontSize - fontReduction);
+
+    return {
+      compactChrome: true,
+      sheetPadding: '12px 18px',
+      tableFontSize,
+      pageCellStyle: {
+        ...cellStyle,
+        padding: `${padY}px 5px`,
+        height: `${rowHeight}px`,
+        lineHeight: 1.25,
+      } as React.CSSProperties,
+      pageThStyle: {
+        ...thStyle,
+        padding: `${pageRowCount >= 18 ? 4 : 5}px 5px`,
+        lineHeight: 1.3,
+      } as React.CSSProperties,
+      contentGap: 8,
+      bottomMarginTop: 6,
+    };
+  };
+
   const renderPaginatedStandardSheets = () => {
     const isPortrait = state.orientation === 'portrait';
 
@@ -1527,6 +1635,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
         const colsPerRow = Math.min(4, Math.max(2, memberCount));
         const memberGridRows = Math.ceil(memberCount / colsPerRow);
         const auditFooterHeight = memberGridRows * 88 + 46;
+        const auditTheadHeight = isPortrait ? 58 : 50;
         const pages = paginateRowsForA4(
           state.audit.rows,
           (r) => [
@@ -1543,12 +1652,18 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
           {
             hasNote: Boolean(state.audit.note),
             footerHeight: auditFooterHeight,
-            theadHeight: isPortrait ? 58 : 50,
+            theadHeight: auditTheadHeight,
           }
         );
 
         return pages.map((page, pageIdx) => {
           const isLast = pageIdx === pages.length - 1;
+          const layout = getPaginatedPageLayout(page.rows.length, isLast, {
+            hasNote: Boolean(state.audit.note),
+            footerHeight: auditFooterHeight,
+            theadHeight: auditTheadHeight,
+            baseFontSize: state.fontSize,
+          });
           const pageBadge =
             pages.length > 1
               ? `${localizeText(state.header.subHeaderNote)} · ${t.common.pageOf} ${formatNum(
@@ -1566,7 +1681,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                 minHeight: `${sheetMinHeight}px`,
                 backgroundColor: '#ffffff',
                 color: '#0f172a',
-                padding: '22px 26px',
+                padding: layout.sheetPadding,
                 fontFamily: fontStack,
                 boxSizing: 'border-box',
                 border: `2px solid ${palette.strongBorder}`,
@@ -1580,31 +1695,31 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
               }}
             >
               <div>
-                {renderOfficialHeader(undefined, pageBadge)}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                {renderOfficialHeader(undefined, pageBadge, layout.compactChrome)}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: `${layout.contentGap}px` }}>
                   <table
                     style={{
                       width: '100%',
                       borderCollapse: 'collapse',
-                      fontSize: `${state.fontSize}px`,
+                      fontSize: `${layout.tableFontSize}px`,
                     }}
                   >
                     <thead style={{ display: 'table-header-group' }}>
                       <tr>
-                        <th style={{ ...thStyle, minWidth: '115px' }}>{auditFields.subject}</th>
-                        <th style={{ ...thStyle, minWidth: '105px' }}>{auditFields.gradeLevel}</th>
-                        <th style={{ ...thStyle, minWidth: '130px' }}>
+                        <th style={{ ...layout.pageThStyle, minWidth: '115px' }}>{auditFields.subject}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '105px' }}>{auditFields.gradeLevel}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '130px' }}>
                           {auditFields.auditorTeacher}
                         </th>
-                        <th style={{ ...thStyle, minWidth: '100px' }}>
+                        <th style={{ ...layout.pageThStyle, minWidth: '100px' }}>
                           {auditFields.wrongQuestion}
                         </th>
-                        <th style={{ ...thStyle, minWidth: '80px' }}>{auditFields.wrongScore}</th>
-                        <th style={{ ...thStyle, minWidth: '85px' }}>
+                        <th style={{ ...layout.pageThStyle, minWidth: '80px' }}>{auditFields.wrongScore}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '85px' }}>
                           {auditFields.correctedScore}
                         </th>
-                        <th style={{ ...thStyle, minWidth: '120px' }}>{auditFields.errorType}</th>
-                        <th style={{ ...thStyle, minWidth: '125px' }}>{auditFields.auditorSign}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '120px' }}>{auditFields.errorType}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '125px' }}>{auditFields.auditorSign}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1616,19 +1731,19 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                           }}
                         >
                           <td
-                            style={{ ...cellStyle, ...getColBgStyle('audit', 0), fontWeight: 600 }}
+                            style={{ ...layout.pageCellStyle, ...getColBgStyle('audit', 0), fontWeight: 600 }}
                           >
                             {row.subject}
                           </td>
-                          <td style={{ ...cellStyle, ...getColBgStyle('audit', 1) }}>
+                          <td style={{ ...layout.pageCellStyle, ...getColBgStyle('audit', 1) }}>
                             {row.gradeLevel}
                           </td>
-                          <td style={{ ...cellStyle, ...getColBgStyle('audit', 2) }}>
+                          <td style={{ ...layout.pageCellStyle, ...getColBgStyle('audit', 2) }}>
                             {row.auditorTeacher}
                           </td>
                           <td
                             style={{
-                              ...cellStyle,
+                              ...layout.pageCellStyle,
                               ...getColBgStyle('audit', 3),
                               fontVariantNumeric: 'tabular-nums',
                             }}
@@ -1637,7 +1752,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                           </td>
                           <td
                             style={{
-                              ...cellStyle,
+                              ...layout.pageCellStyle,
                               ...getColBgStyle('audit', 4),
                               fontVariantNumeric: 'tabular-nums',
                             }}
@@ -1646,7 +1761,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                           </td>
                           <td
                             style={{
-                              ...cellStyle,
+                              ...layout.pageCellStyle,
                               ...getColBgStyle('audit', 5),
                               fontVariantNumeric: 'tabular-nums',
                               fontWeight: 700,
@@ -1655,10 +1770,10 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                           >
                             {row.correctedScore}
                           </td>
-                          <td style={{ ...cellStyle, ...getColBgStyle('audit', 6) }}>
+                          <td style={{ ...layout.pageCellStyle, ...getColBgStyle('audit', 6) }}>
                             {row.errorType}
                           </td>
-                          <td style={{ ...cellStyle, ...getColBgStyle('audit', 7) }}>
+                          <td style={{ ...layout.pageCellStyle, ...getColBgStyle('audit', 7) }}>
                             {row.auditorSign}
                           </td>
                         </tr>
@@ -1666,16 +1781,21 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                     </tbody>
                   </table>
 
-                  {isLast && renderNoteBox(state.audit.note)}
+                  {isLast && renderNoteBox(state.audit.note, layout.compactChrome)}
 
                   {isLast && (
-                    <div style={{ borderTop: `1.5px solid ${palette.border}`, paddingTop: '12px' }}>
+                    <div
+                      style={{
+                        borderTop: `1.5px solid ${palette.border}`,
+                        paddingTop: layout.compactChrome ? '8px' : '12px',
+                      }}
+                    >
                       <div
                         style={{
                           fontWeight: 700,
                           color: palette.primary,
-                          marginBottom: '10px',
-                          fontSize: `${state.fontSize}px`,
+                          marginBottom: layout.compactChrome ? '6px' : '10px',
+                          fontSize: `${layout.compactChrome ? Math.max(10.5, state.fontSize - 1) : state.fontSize}px`,
                         }}
                       >
                         {t.examForms.sheet.committeeMembersTitle}
@@ -1684,7 +1804,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                         style={{
                           display: 'grid',
                           gridTemplateColumns: `repeat(${colsPerRow}, 1fr)`,
-                          gap: '12px',
+                          gap: layout.compactChrome ? '8px' : '12px',
                         }}
                       >
                         <div
@@ -1692,17 +1812,27 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                             border: `1.5px solid ${palette.accent}`,
                             backgroundColor: palette.softBg,
                             borderRadius: '6px',
-                            padding: '10px',
-                            minHeight: '76px',
+                            padding: layout.compactChrome ? '6px 8px' : '10px',
+                            minHeight: layout.compactChrome ? '50px' : '76px',
                             textAlign: 'center',
                           }}
                         >
                           <div
-                            style={{ fontWeight: 700, color: palette.primary, fontSize: '12px' }}
+                            style={{
+                              fontWeight: 700,
+                              color: palette.primary,
+                              fontSize: layout.compactChrome ? '11px' : '12px',
+                            }}
                           >
                             {localizeText(state.audit.chairName)}
                           </div>
-                          <div style={{ marginTop: '28px', fontSize: '11px', color: '#475569' }}>
+                          <div
+                            style={{
+                              marginTop: layout.compactChrome ? '14px' : '28px',
+                              fontSize: layout.compactChrome ? '10px' : '11px',
+                              color: '#475569',
+                            }}
+                          >
                             {extra.nameAndSign}: ...........................
                           </div>
                         </div>
@@ -1712,17 +1842,27 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                             style={{
                               border: `1px solid ${palette.border}`,
                               borderRadius: '6px',
-                              padding: '10px',
-                              minHeight: '76px',
+                              padding: layout.compactChrome ? '6px 8px' : '10px',
+                              minHeight: layout.compactChrome ? '50px' : '76px',
                               textAlign: 'center',
                             }}
                           >
                             <div
-                              style={{ fontWeight: 700, color: palette.primary, fontSize: '12px' }}
+                              style={{
+                                fontWeight: 700,
+                                color: palette.primary,
+                                fontSize: layout.compactChrome ? '11px' : '12px',
+                              }}
                             >
                               {localizeText(member)}
                             </div>
-                            <div style={{ marginTop: '28px', fontSize: '11px', color: '#64748b' }}>
+                            <div
+                              style={{
+                                marginTop: layout.compactChrome ? '14px' : '28px',
+                                fontSize: layout.compactChrome ? '10px' : '11px',
+                                color: '#64748b',
+                              }}
+                            >
                               {extra.nameAndSign}: ...........................
                             </div>
                           </div>
@@ -1735,8 +1875,8 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
 
               <div
                 style={{
-                  marginTop: '14px',
-                  paddingTop: '8px',
+                  marginTop: `${layout.bottomMarginTop}px`,
+                  paddingTop: layout.compactChrome ? '5px' : '8px',
                   borderTop: `1px solid ${palette.border}`,
                   display: 'flex',
                   justifyContent: 'space-between',
@@ -1761,6 +1901,8 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
 
       case 'booklet-proctor': {
         const bpFields = t.examForms.forms.bookletProctor.fields;
+        const bpTheadHeight = isPortrait ? 78 : 64;
+        const bpFooterHeight = 108;
         const pages = paginateRowsForA4(
           state.bookletProctor.rows,
           (r) => [
@@ -1779,13 +1921,19 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
           [14, 10, 10, 8, 11, 11, 14, 13, 8, 11, 11],
           {
             hasNote: Boolean(state.bookletProctor.note),
-            footerHeight: 118,
-            theadHeight: isPortrait ? 78 : 64,
+            footerHeight: bpFooterHeight,
+            theadHeight: bpTheadHeight,
           }
         );
 
         return pages.map((page, pageIdx) => {
           const isLast = pageIdx === pages.length - 1;
+          const layout = getPaginatedPageLayout(page.rows.length, isLast, {
+            hasNote: Boolean(state.bookletProctor.note),
+            footerHeight: bpFooterHeight,
+            theadHeight: bpTheadHeight,
+            baseFontSize: Math.max(10, state.fontSize - 0.5),
+          });
           const pageBadge =
             pages.length > 1
               ? `${localizeText(state.header.subHeaderNote)} · ${t.common.pageOf} ${formatNum(
@@ -1803,7 +1951,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                 minHeight: `${sheetMinHeight}px`,
                 backgroundColor: '#ffffff',
                 color: '#0f172a',
-                padding: '22px 26px',
+                padding: layout.sheetPadding,
                 fontFamily: fontStack,
                 boxSizing: 'border-box',
                 border: `2px solid ${palette.strongBorder}`,
@@ -1817,38 +1965,38 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
               }}
             >
               <div>
-                {renderOfficialHeader(undefined, pageBadge)}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                {renderOfficialHeader(undefined, pageBadge, layout.compactChrome)}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: `${layout.contentGap}px` }}>
                   <table
                     style={{
                       width: '100%',
                       borderCollapse: 'collapse',
-                      fontSize: `${Math.max(10, state.fontSize - 0.5)}px`,
+                      fontSize: `${layout.tableFontSize}px`,
                     }}
                   >
                     <thead style={{ display: 'table-header-group' }}>
                       <tr>
-                        <th style={{ ...thStyle, minWidth: '105px' }}>
+                        <th style={{ ...layout.pageThStyle, minWidth: '105px' }}>
                           {bpFields.subjectTeacherName}
                         </th>
-                        <th style={{ ...thStyle, minWidth: '78px' }}>{bpFields.subject}</th>
-                        <th style={{ ...thStyle, minWidth: '72px' }}>{bpFields.grade}</th>
-                        <th style={{ ...thStyle, minWidth: '62px' }}>
+                        <th style={{ ...layout.pageThStyle, minWidth: '78px' }}>{bpFields.subject}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '72px' }}>{bpFields.grade}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '62px' }}>
                           {bpFields.givenBookletCount}
                         </th>
-                        <th style={{ ...thStyle, minWidth: '82px' }}>{bpFields.receiveDate}</th>
-                        <th style={{ ...thStyle, minWidth: '82px' }}>{bpFields.receiverSign}</th>
-                        <th style={{ ...thStyle, minWidth: '110px' }}>
+                        <th style={{ ...layout.pageThStyle, minWidth: '82px' }}>{bpFields.receiveDate}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '82px' }}>{bpFields.receiverSign}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '110px' }}>
                           {bpFields.giverCommitteeName}
                         </th>
-                        <th style={{ ...thStyle, minWidth: '105px' }}>
+                        <th style={{ ...layout.pageThStyle, minWidth: '105px' }}>
                           {bpFields.giverCommitteeSign}
                         </th>
-                        <th style={{ ...thStyle, minWidth: '58px' }}>
+                        <th style={{ ...layout.pageThStyle, minWidth: '58px' }}>
                           {bpFields.returnedBookletCount}
                         </th>
-                        <th style={{ ...thStyle, minWidth: '82px' }}>{bpFields.returnDate}</th>
-                        <th style={{ ...thStyle, minWidth: '82px' }}>
+                        <th style={{ ...layout.pageThStyle, minWidth: '82px' }}>{bpFields.returnDate}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '82px' }}>
                           {bpFields.returnReceiverSign}
                         </th>
                       </tr>
@@ -1867,22 +2015,22 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                         >
                           <td
                             style={{
-                              ...cellStyle,
+                              ...layout.pageCellStyle,
                               ...getColBgStyle('booklet-proctor', 0),
                               fontWeight: 600,
                             }}
                           >
                             {row.subjectTeacherName}
                           </td>
-                          <td style={{ ...cellStyle, ...getColBgStyle('booklet-proctor', 1) }}>
+                          <td style={{ ...layout.pageCellStyle, ...getColBgStyle('booklet-proctor', 1) }}>
                             {row.subject}
                           </td>
-                          <td style={{ ...cellStyle, ...getColBgStyle('booklet-proctor', 2) }}>
+                          <td style={{ ...layout.pageCellStyle, ...getColBgStyle('booklet-proctor', 2) }}>
                             {row.grade}
                           </td>
                           <td
                             style={{
-                              ...cellStyle,
+                              ...layout.pageCellStyle,
                               ...getColBgStyle('booklet-proctor', 3),
                               fontVariantNumeric: 'tabular-nums',
                             }}
@@ -1891,25 +2039,25 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                           </td>
                           <td
                             style={{
-                              ...cellStyle,
+                              ...layout.pageCellStyle,
                               ...getColBgStyle('booklet-proctor', 4),
                               fontVariantNumeric: 'tabular-nums',
                             }}
                           >
                             {row.receiveDate}
                           </td>
-                          <td style={{ ...cellStyle, ...getColBgStyle('booklet-proctor', 5) }}>
+                          <td style={{ ...layout.pageCellStyle, ...getColBgStyle('booklet-proctor', 5) }}>
                             {row.receiverSign}
                           </td>
-                          <td style={{ ...cellStyle, ...getColBgStyle('booklet-proctor', 6) }}>
+                          <td style={{ ...layout.pageCellStyle, ...getColBgStyle('booklet-proctor', 6) }}>
                             {row.giverCommitteeName}
                           </td>
-                          <td style={{ ...cellStyle, ...getColBgStyle('booklet-proctor', 7) }}>
+                          <td style={{ ...layout.pageCellStyle, ...getColBgStyle('booklet-proctor', 7) }}>
                             {row.giverCommitteeSign}
                           </td>
                           <td
                             style={{
-                              ...cellStyle,
+                              ...layout.pageCellStyle,
                               ...getColBgStyle('booklet-proctor', 8),
                               fontVariantNumeric: 'tabular-nums',
                             }}
@@ -1918,14 +2066,14 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                           </td>
                           <td
                             style={{
-                              ...cellStyle,
+                              ...layout.pageCellStyle,
                               ...getColBgStyle('booklet-proctor', 9),
                               fontVariantNumeric: 'tabular-nums',
                             }}
                           >
                             {row.returnDate}
                           </td>
-                          <td style={{ ...cellStyle, ...getColBgStyle('booklet-proctor', 10) }}>
+                          <td style={{ ...layout.pageCellStyle, ...getColBgStyle('booklet-proctor', 10) }}>
                             {row.returnReceiverSign}
                           </td>
                         </tr>
@@ -1933,15 +2081,15 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                     </tbody>
                   </table>
 
-                  {isLast && renderNoteBox(state.bookletProctor.note)}
-                  {isLast && renderStandardFooter()}
+                  {isLast && renderNoteBox(state.bookletProctor.note, layout.compactChrome)}
+                  {isLast && renderStandardFooter(undefined, layout.compactChrome)}
                 </div>
               </div>
 
               <div
                 style={{
-                  marginTop: '14px',
-                  paddingTop: '8px',
+                  marginTop: `${layout.bottomMarginTop}px`,
+                  paddingTop: layout.compactChrome ? '5px' : '8px',
                   borderTop: `1px solid ${palette.border}`,
                   display: 'flex',
                   justifyContent: 'space-between',
@@ -1966,6 +2114,8 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
 
       case 'booklet-teacher': {
         const btFields = t.examForms.forms.bookletTeacher.fields;
+        const btTheadHeight = isPortrait ? 78 : 64;
+        const btFooterHeight = 108;
         const pages = paginateRowsForA4(
           state.bookletTeacher.rows,
           (r) => [
@@ -1984,13 +2134,19 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
           [5, 14, 10, 10, 8, 12, 12, 12, 9, 9, 12],
           {
             hasNote: Boolean(state.bookletTeacher.note),
-            footerHeight: 118,
-            theadHeight: isPortrait ? 78 : 64,
+            footerHeight: btFooterHeight,
+            theadHeight: btTheadHeight,
           }
         );
 
         return pages.map((page, pageIdx) => {
           const isLast = pageIdx === pages.length - 1;
+          const layout = getPaginatedPageLayout(page.rows.length, isLast, {
+            hasNote: Boolean(state.bookletTeacher.note),
+            footerHeight: btFooterHeight,
+            theadHeight: btTheadHeight,
+            baseFontSize: Math.max(10, state.fontSize - 0.5),
+          });
           const pageBadge =
             pages.length > 1
               ? `${localizeText(state.header.subHeaderNote)} · ${t.common.pageOf} ${formatNum(
@@ -2008,7 +2164,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                 minHeight: `${sheetMinHeight}px`,
                 backgroundColor: '#ffffff',
                 color: '#0f172a',
-                padding: '22px 26px',
+                padding: layout.sheetPadding,
                 fontFamily: fontStack,
                 boxSizing: 'border-box',
                 border: `2px solid ${palette.strongBorder}`,
@@ -2022,30 +2178,30 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
               }}
             >
               <div>
-                {renderOfficialHeader(undefined, pageBadge)}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                {renderOfficialHeader(undefined, pageBadge, layout.compactChrome)}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: `${layout.contentGap}px` }}>
                   <table
                     style={{
                       width: '100%',
                       borderCollapse: 'collapse',
-                      fontSize: `${Math.max(10, state.fontSize - 0.5)}px`,
+                      fontSize: `${layout.tableFontSize}px`,
                     }}
                   >
                     <thead style={{ display: 'table-header-group' }}>
                       <tr>
-                        <th style={{ ...thStyle, width: '36px' }}>{t.common.numberSign}</th>
-                        <th style={{ ...thStyle, minWidth: '105px' }}>{btFields.teacherName}</th>
-                        <th style={{ ...thStyle, minWidth: '78px' }}>{btFields.subject}</th>
-                        <th style={{ ...thStyle, minWidth: '78px' }}>{btFields.gradeStage}</th>
-                        <th style={{ ...thStyle, minWidth: '64px' }}>{btFields.bookletCount}</th>
-                        <th style={{ ...thStyle, minWidth: '95px' }}>{btFields.givenDateTime}</th>
-                        <th style={{ ...thStyle, minWidth: '95px' }}>{btFields.teacherSign}</th>
-                        <th style={{ ...thStyle, minWidth: '95px' }}>{btFields.returnDateTime}</th>
-                        <th style={{ ...thStyle, minWidth: '68px' }}>{btFields.returnedCount}</th>
-                        <th style={{ ...thStyle, minWidth: '68px' }}>
+                        <th style={{ ...layout.pageThStyle, width: '36px' }}>{t.common.numberSign}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '105px' }}>{btFields.teacherName}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '78px' }}>{btFields.subject}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '78px' }}>{btFields.gradeStage}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '64px' }}>{btFields.bookletCount}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '95px' }}>{btFields.givenDateTime}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '95px' }}>{btFields.teacherSign}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '95px' }}>{btFields.returnDateTime}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '68px' }}>{btFields.returnedCount}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '68px' }}>
                           {btFields.absentStudentCount}
                         </th>
-                        <th style={{ ...thStyle, minWidth: '95px' }}>{btFields.committeeSign}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '95px' }}>{btFields.committeeSign}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -2062,7 +2218,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                         >
                           <td
                             style={{
-                              ...cellStyle,
+                              ...layout.pageCellStyle,
                               ...getColBgStyle('booklet-teacher', 0),
                               fontWeight: 700,
                               fontVariantNumeric: 'tabular-nums',
@@ -2072,22 +2228,22 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                           </td>
                           <td
                             style={{
-                              ...cellStyle,
+                              ...layout.pageCellStyle,
                               ...getColBgStyle('booklet-teacher', 1),
                               fontWeight: 600,
                             }}
                           >
                             {row.teacherName}
                           </td>
-                          <td style={{ ...cellStyle, ...getColBgStyle('booklet-teacher', 2) }}>
+                          <td style={{ ...layout.pageCellStyle, ...getColBgStyle('booklet-teacher', 2) }}>
                             {row.subject}
                           </td>
-                          <td style={{ ...cellStyle, ...getColBgStyle('booklet-teacher', 3) }}>
+                          <td style={{ ...layout.pageCellStyle, ...getColBgStyle('booklet-teacher', 3) }}>
                             {row.gradeStage}
                           </td>
                           <td
                             style={{
-                              ...cellStyle,
+                              ...layout.pageCellStyle,
                               ...getColBgStyle('booklet-teacher', 4),
                               fontVariantNumeric: 'tabular-nums',
                             }}
@@ -2096,19 +2252,19 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                           </td>
                           <td
                             style={{
-                              ...cellStyle,
+                              ...layout.pageCellStyle,
                               ...getColBgStyle('booklet-teacher', 5),
                               fontVariantNumeric: 'tabular-nums',
                             }}
                           >
                             {row.givenDateTime}
                           </td>
-                          <td style={{ ...cellStyle, ...getColBgStyle('booklet-teacher', 6) }}>
+                          <td style={{ ...layout.pageCellStyle, ...getColBgStyle('booklet-teacher', 6) }}>
                             {row.teacherSign}
                           </td>
                           <td
                             style={{
-                              ...cellStyle,
+                              ...layout.pageCellStyle,
                               ...getColBgStyle('booklet-teacher', 7),
                               fontVariantNumeric: 'tabular-nums',
                             }}
@@ -2117,7 +2273,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                           </td>
                           <td
                             style={{
-                              ...cellStyle,
+                              ...layout.pageCellStyle,
                               ...getColBgStyle('booklet-teacher', 8),
                               fontVariantNumeric: 'tabular-nums',
                             }}
@@ -2126,14 +2282,14 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                           </td>
                           <td
                             style={{
-                              ...cellStyle,
+                              ...layout.pageCellStyle,
                               ...getColBgStyle('booklet-teacher', 9),
                               fontVariantNumeric: 'tabular-nums',
                             }}
                           >
                             {row.absentStudentCount}
                           </td>
-                          <td style={{ ...cellStyle, ...getColBgStyle('booklet-teacher', 10) }}>
+                          <td style={{ ...layout.pageCellStyle, ...getColBgStyle('booklet-teacher', 10) }}>
                             {row.committeeSign}
                           </td>
                         </tr>
@@ -2141,15 +2297,15 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                     </tbody>
                   </table>
 
-                  {isLast && renderNoteBox(state.bookletTeacher.note)}
-                  {isLast && renderStandardFooter()}
+                  {isLast && renderNoteBox(state.bookletTeacher.note, layout.compactChrome)}
+                  {isLast && renderStandardFooter(undefined, layout.compactChrome)}
                 </div>
               </div>
 
               <div
                 style={{
-                  marginTop: '14px',
-                  paddingTop: '8px',
+                  marginTop: `${layout.bottomMarginTop}px`,
+                  paddingTop: layout.compactChrome ? '5px' : '8px',
                   borderTop: `1px solid ${palette.border}`,
                   display: 'flex',
                   justifyContent: 'space-between',
@@ -2174,6 +2330,8 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
 
       case 'questions': {
         const qFields = t.examForms.forms.questions.fields;
+        const qTheadHeight = isPortrait ? 58 : 50;
+        const qFooterHeight = 112;
         const pages = paginateRowsForA4(
           state.questions.rows,
           (r) => [
@@ -2188,13 +2346,19 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
           [18, 13, 14, 20, 16, 16, 15],
           {
             hasNote: Boolean(state.questions.note),
-            footerHeight: 122,
-            theadHeight: isPortrait ? 58 : 50,
+            footerHeight: qFooterHeight,
+            theadHeight: qTheadHeight,
           }
         );
 
         return pages.map((page, pageIdx) => {
           const isLast = pageIdx === pages.length - 1;
+          const layout = getPaginatedPageLayout(page.rows.length, isLast, {
+            hasNote: Boolean(state.questions.note),
+            footerHeight: qFooterHeight,
+            theadHeight: qTheadHeight,
+            baseFontSize: state.fontSize,
+          });
           const pageBadge =
             pages.length > 1
               ? `${localizeText(state.header.subHeaderNote)} · ${t.common.pageOf} ${formatNum(
@@ -2212,7 +2376,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                 minHeight: `${sheetMinHeight}px`,
                 backgroundColor: '#ffffff',
                 color: '#0f172a',
-                padding: '22px 26px',
+                padding: layout.sheetPadding,
                 fontFamily: fontStack,
                 boxSizing: 'border-box',
                 border: `2px solid ${palette.strongBorder}`,
@@ -2226,28 +2390,28 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
               }}
             >
               <div>
-                {renderOfficialHeader(undefined, pageBadge)}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                {renderOfficialHeader(undefined, pageBadge, layout.compactChrome)}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: `${layout.contentGap}px` }}>
                   <table
                     style={{
                       width: '100%',
                       borderCollapse: 'collapse',
-                      fontSize: `${state.fontSize}px`,
+                      fontSize: `${layout.tableFontSize}px`,
                     }}
                   >
                     <thead style={{ display: 'table-header-group' }}>
                       <tr>
-                        <th style={{ ...thStyle, minWidth: '130px' }}>{qFields.subject}</th>
-                        <th style={{ ...thStyle, minWidth: '95px' }}>{qFields.stage}</th>
-                        <th style={{ ...thStyle, minWidth: '105px' }}>{qFields.grade}</th>
-                        <th style={{ ...thStyle, minWidth: '150px' }}>{qFields.questionAuthor}</th>
-                        <th style={{ ...thStyle, minWidth: '130px' }}>
+                        <th style={{ ...layout.pageThStyle, minWidth: '130px' }}>{qFields.subject}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '95px' }}>{qFields.stage}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '105px' }}>{qFields.grade}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '150px' }}>{qFields.questionAuthor}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '130px' }}>
                           {qFields.firstRoundSubmitDate}
                         </th>
-                        <th style={{ ...thStyle, minWidth: '130px' }}>
+                        <th style={{ ...layout.pageThStyle, minWidth: '130px' }}>
                           {qFields.secondRoundSubmitDate}
                         </th>
-                        <th style={{ ...thStyle, minWidth: '125px' }}>{qFields.teacherSign}</th>
+                        <th style={{ ...layout.pageThStyle, minWidth: '125px' }}>{qFields.teacherSign}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -2260,25 +2424,25 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                         >
                           <td
                             style={{
-                              ...cellStyle,
+                              ...layout.pageCellStyle,
                               ...getColBgStyle('questions', 0),
                               fontWeight: 600,
                             }}
                           >
                             {row.subject}
                           </td>
-                          <td style={{ ...cellStyle, ...getColBgStyle('questions', 1) }}>
+                          <td style={{ ...layout.pageCellStyle, ...getColBgStyle('questions', 1) }}>
                             {row.stage}
                           </td>
-                          <td style={{ ...cellStyle, ...getColBgStyle('questions', 2) }}>
+                          <td style={{ ...layout.pageCellStyle, ...getColBgStyle('questions', 2) }}>
                             {row.grade}
                           </td>
-                          <td style={{ ...cellStyle, ...getColBgStyle('questions', 3) }}>
+                          <td style={{ ...layout.pageCellStyle, ...getColBgStyle('questions', 3) }}>
                             {row.questionAuthor}
                           </td>
                           <td
                             style={{
-                              ...cellStyle,
+                              ...layout.pageCellStyle,
                               ...getColBgStyle('questions', 4),
                               fontVariantNumeric: 'tabular-nums',
                             }}
@@ -2289,7 +2453,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                           </td>
                           <td
                             style={{
-                              ...cellStyle,
+                              ...layout.pageCellStyle,
                               ...getColBgStyle('questions', 5),
                               fontVariantNumeric: 'tabular-nums',
                             }}
@@ -2298,7 +2462,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                               ? formatKurdishDate(row.secondRoundSubmitDate, lang)
                               : ''}
                           </td>
-                          <td style={{ ...cellStyle, ...getColBgStyle('questions', 6) }}>
+                          <td style={{ ...layout.pageCellStyle, ...getColBgStyle('questions', 6) }}>
                             {row.teacherSign}
                           </td>
                         </tr>
@@ -2306,16 +2470,19 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                     </tbody>
                   </table>
 
-                  {isLast && renderNoteBox(state.questions.note)}
+                  {isLast && renderNoteBox(state.questions.note, layout.compactChrome)}
                   {isLast &&
-                    renderStandardFooter(localizeText(state.questions.receiverCommitteeName))}
+                    renderStandardFooter(
+                      localizeText(state.questions.receiverCommitteeName),
+                      layout.compactChrome
+                    )}
                 </div>
               </div>
 
               <div
                 style={{
-                  marginTop: '14px',
-                  paddingTop: '8px',
+                  marginTop: `${layout.bottomMarginTop}px`,
+                  paddingTop: layout.compactChrome ? '5px' : '8px',
                   borderTop: `1px solid ${palette.border}`,
                   display: 'flex',
                   justifyContent: 'space-between',

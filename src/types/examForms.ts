@@ -179,6 +179,7 @@ export interface ExamFormsState {
   fontFamily?: SheetFontFamily;
   rowPadding: number;
   minBlankWriteHeight: number;
+  rowsPerPage?: number;
   header: ExamFormOfficialHeader;
   customTitles?: Partial<Record<ExamFormId, string>>;
   logo: ExamFormLogoConfig;
@@ -192,6 +193,7 @@ export interface ExamFormsState {
   };
 
   bookletProctor: {
+    noAutoDateMigrated?: boolean;
     rows: BookletProctorRow[];
     note: string;
   };

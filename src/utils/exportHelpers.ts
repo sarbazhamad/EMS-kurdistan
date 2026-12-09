@@ -381,8 +381,13 @@ export async function exportElementAsPng(
   if (document.fonts && document.fonts.ready) {
     await document.fonts.ready;
   }
+  const maxDim = Math.max(element.scrollWidth, element.scrollHeight, 1);
+  const safeRatio =
+    maxDim * pixelRatio > 13500
+      ? Math.max(1.25, Math.floor((13500 / maxDim) * 10) / 10)
+      : pixelRatio;
   const fontEmbedCSS = await getSafeFontEmbedCss(extractElementFontFamilies(element));
-  const dataUrl = await captureElementAsDataUrl(element, fontEmbedCSS, pixelRatio);
+  const dataUrl = await captureElementAsDataUrl(element, fontEmbedCSS, safeRatio);
   const link = document.createElement('a');
   link.download = filename;
   link.href = dataUrl;

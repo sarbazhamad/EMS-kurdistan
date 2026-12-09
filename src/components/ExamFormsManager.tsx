@@ -132,6 +132,9 @@ interface FormsUiCopy {
   a4OrientationLabel: string;
   landscapeShort: string;
   portraitShort: string;
+  rowsPerPageLabel: string;
+  rowsPerPageAuto: string;
+  rowsPerPageOption: (n: number) => string;
   rowColorTitle: string;
   rowColorLabel: string;
   removeRowColorTitle: string;
@@ -217,7 +220,9 @@ interface FormsUiCopy {
     dailyPerSubjectBuilt: string;
     dailyPerHallBuilt: string;
     dayImported: (day: string) => string;
+    bookletProctorDatesCleared: string;
   };
+  clearDatesBtn: string;
   coverCopy: {
     subtitle: string;
     clearAllBtn: string;
@@ -297,6 +302,9 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
     a4OrientationLabel: 'ئاراستەی A4:',
     landscapeShort: 'ئاسۆیی',
     portraitShort: 'ستوونی',
+    rowsPerPageLabel: 'ڕیز لە هەر لاپەڕەیەکدا:',
+    rowsPerPageAuto: 'خۆکار (تا ٢٠ ڕیز)',
+    rowsPerPageOption: (n) => `${n} ڕیز`,
     rowColorTitle: 'گۆڕینی ڕەنگی ئەم ڕیزە',
     rowColorLabel: 'ڕەنگ',
     removeRowColorTitle: 'لابردنی ڕەنگی ڕیز',
@@ -382,7 +390,9 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
       dailyPerSubjectBuilt: 'بۆ هەر ڕۆژێک لاپەڕەیەک دروست کرا (ڕیزێک بۆ هەر بابەتێکی ئەو ڕۆژە).',
       dailyPerHallBuilt: 'بۆ هەر ڕۆژێک لاپەڕەیەک دروست کرا و هەر بابەتە لە ڕیزێکی تایبەت بە پۆلەکەی دانرا.',
       dayImported: (day) => `بابەت و پۆلەکانی ڕۆژی ${day} بە ڕیزی جیا هاوردەکران.`,
+      bookletProctorDatesCleared: 'هەموو بەروارەکانی فۆڕمی ب سڕانەوە؛ دەتوانیت بە دەست داخڵیان بکەیت.',
     },
+    clearDatesBtn: 'سڕینەوەی بەروارەکان',
     coverCopy: {
       subtitle: 'بەرگی سپی فەرمی بۆ فۆڕمەکان دروست بکە، زانیارییەکان و لۆگۆ بە ئارەزووی خۆت دابنێ',
       clearAllBtn: 'بەتاڵکردنەوەی هەمووی',
@@ -460,6 +470,9 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
     a4OrientationLabel: 'ئاراستێ A4:',
     landscapeShort: 'پان',
     portraitShort: 'ستوونی',
+    rowsPerPageLabel: 'رێز د هەر لاپەڕەکی دا:',
+    rowsPerPageAuto: 'خۆکار (هەتا ٢٠ رێز)',
+    rowsPerPageOption: (n) => `${n} رێز`,
     rowColorTitle: 'گوهۆڕینا رەنگێ ڤێ رێزێ',
     rowColorLabel: 'رەنگ',
     removeRowColorTitle: 'لادانا رەنگێ رێزێ',
@@ -545,7 +558,9 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
       dailyPerSubjectBuilt: 'بۆ هەر رۆژەکێ لاپەڕەیەک هاتە چێکرن (رێزەک بۆ هەر وانەیەکا وێ رۆژێ).',
       dailyPerHallBuilt: 'بۆ هەر رۆژەکێ لاپەڕەیەک هاتە چێکرن و هەر وانە د رێزەکا تایبەت دا هاتە دانان.',
       dayImported: (day) => `وانە و پۆلێن رۆژا ${day} ب رێزێن جودا هاتنە هاوردەکرن.`,
+      bookletProctorDatesCleared: 'هەمی رێککەفتێن فۆرما ب هاتنە ژێبرن؛ دشێی ب دەست بنڤیسی.',
     },
+    clearDatesBtn: 'ژێبرنا رێککەفتان',
     coverCopy: {
       subtitle: 'بەرگێ سپی یێ فەرمی بۆ فۆرمان چێبکە، زانیاری و لۆگۆی ب دڵێ خۆ دانە',
       clearAllBtn: 'ڤالاکرنا هەمیان',
@@ -623,6 +638,9 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
     a4OrientationLabel: 'اتجاه A4:',
     landscapeShort: 'أفقي',
     portraitShort: 'عمودي',
+    rowsPerPageLabel: 'الصفوف في كل صفحة:',
+    rowsPerPageAuto: 'تلقائي (حتى ٢٠ صفاً)',
+    rowsPerPageOption: (n) => `${n} صف`,
     rowColorTitle: 'تغيير لون هذا الصف',
     rowColorLabel: 'لون',
     removeRowColorTitle: 'إزالة لون الصف',
@@ -708,7 +726,9 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
       dailyPerSubjectBuilt: 'تم إنشاء صفحة لكل يوم (صف واحد لكل مادة في ذلك اليوم).',
       dailyPerHallBuilt: 'تم إنشاء صفحة لكل يوم مع إدراج كل مادة في صف مخصص.',
       dayImported: (day) => `تم استيراد مواد وصفوف يوم ${day} في صفوف منفصلة.`,
+      bookletProctorDatesCleared: 'تم مسح جميع تواريخ الاستمارة ب؛ يمكنك إدخالها يدوياً.',
     },
+    clearDatesBtn: 'مسح التواريخ',
     coverCopy: {
       subtitle: 'إنشاء غلاف أبيض رسمي للاستمارات مع إمكانية إدخال البيانات وإضافة الشعار',
       clearAllBtn: 'تفريغ الكل',
@@ -786,6 +806,9 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
     a4OrientationLabel: 'A4 Orientation:',
     landscapeShort: 'Landscape',
     portraitShort: 'Portrait',
+    rowsPerPageLabel: 'Rows per page:',
+    rowsPerPageAuto: 'Auto (up to 20)',
+    rowsPerPageOption: (n) => `${n} rows`,
     rowColorTitle: 'Change this row color',
     rowColorLabel: 'Color',
     removeRowColorTitle: 'Remove row color',
@@ -871,7 +894,9 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
       dailyPerSubjectBuilt: 'Built one page per day (one row per subject).',
       dailyPerHallBuilt: 'Built one page per day with separate rows per hall and subject.',
       dayImported: (day) => `Imported subjects & grades for ${day}.`,
+      bookletProctorDatesCleared: 'All dates in Form B were cleared for manual entry.',
     },
+    clearDatesBtn: 'Clear Dates',
     coverCopy: {
       subtitle: 'Create a clean white official cover page with custom text and logo for any form',
       clearAllBtn: 'Clear All',
@@ -2904,6 +2929,31 @@ export const ExamFormsManager: React.FC = () => {
                     className="accent-purple-700"
                   />
                 </label>
+
+                {(state.activeForm === 'audit' ||
+                  state.activeForm === 'booklet-proctor' ||
+                  state.activeForm === 'booklet-teacher' ||
+                  state.activeForm === 'questions') && (
+                  <label className="flex items-center gap-1.5 font-semibold text-indigo-950">
+                    <span>{uiCopy.rowsPerPageLabel}</span>
+                    <select
+                      value={state.rowsPerPage ?? 0}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        setState((prev) => ({
+                          ...prev,
+                          rowsPerPage: val > 0 ? val : undefined,
+                        }));
+                      }}
+                      className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-800 cursor-pointer"
+                    >
+                      <option value={0}>{uiCopy.rowsPerPageAuto}</option>
+                      <option value={15}>{uiCopy.rowsPerPageOption(15)}</option>
+                      <option value={20}>{uiCopy.rowsPerPageOption(20)}</option>
+                      <option value={25}>{uiCopy.rowsPerPageOption(25)}</option>
+                    </select>
+                  </label>
+                )}
               </div>
 
               <div className="border-t border-indigo-200/70 pt-2.5">
@@ -3539,6 +3589,30 @@ export const ExamFormsManager: React.FC = () => {
                       className="w-40 accent-purple-700"
                     />
                   </label>
+                  {(state.activeForm === 'audit' ||
+                    state.activeForm === 'booklet-proctor' ||
+                    state.activeForm === 'booklet-teacher' ||
+                    state.activeForm === 'questions') && (
+                    <div className="flex items-center justify-between gap-2 font-semibold text-slate-700">
+                      <span>{uiCopy.rowsPerPageLabel}</span>
+                      <select
+                        value={state.rowsPerPage ?? 0}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          setState((prev) => ({
+                            ...prev,
+                            rowsPerPage: val > 0 ? val : undefined,
+                          }));
+                        }}
+                        className="w-40 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 cursor-pointer"
+                      >
+                        <option value={0}>{uiCopy.rowsPerPageAuto}</option>
+                        <option value={15}>{uiCopy.rowsPerPageOption(15)}</option>
+                        <option value={20}>{uiCopy.rowsPerPageOption(20)}</option>
+                        <option value={25}>{uiCopy.rowsPerPageOption(25)}</option>
+                      </select>
+                    </div>
+                  )}
                   <div className="border-t border-slate-100 pt-3">
                     <FontPickerControl
                       variant="grid"
@@ -3993,6 +4067,31 @@ export const ExamFormsManager: React.FC = () => {
                         >
                           {uiCopy.addThreeEmpty}
                         </button>
+                        {state.bookletProctor.rows.some(
+                          (r) => r.receiveDate.trim() || r.returnDate.trim()
+                        ) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setState((prev) => ({
+                                ...prev,
+                                bookletProctor: {
+                                  ...prev.bookletProctor,
+                                  rows: prev.bookletProctor.rows.map((r) => ({
+                                    ...r,
+                                    receiveDate: '',
+                                    returnDate: '',
+                                  })),
+                                },
+                              }));
+                              showToast(uiCopy.toasts.bookletProctorDatesCleared);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 font-semibold text-rose-700 hover:bg-rose-600 hover:text-white cursor-pointer"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                            {uiCopy.clearDatesBtn}
+                          </button>
+                        )}
                       </div>
                     </div>
 
