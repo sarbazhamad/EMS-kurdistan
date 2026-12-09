@@ -221,8 +221,12 @@ interface FormsUiCopy {
     dailyPerHallBuilt: string;
     dayImported: (day: string) => string;
     bookletProctorDatesCleared: string;
+    rowDuplicated: (count: string) => string;
   };
   clearDatesBtn: string;
+  duplicateRowBtn: string;
+  duplicateRowTitle: string;
+  duplicateMultiLabel: string;
   coverCopy: {
     subtitle: string;
     clearAllBtn: string;
@@ -391,8 +395,12 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
       dailyPerHallBuilt: 'بۆ هەر ڕۆژێک لاپەڕەیەک دروست کرا و هەر بابەتە لە ڕیزێکی تایبەت بە پۆلەکەی دانرا.',
       dayImported: (day) => `بابەت و پۆلەکانی ڕۆژی ${day} بە ڕیزی جیا هاوردەکران.`,
       bookletProctorDatesCleared: 'هەموو بەروارەکانی فۆڕمی ب سڕانەوە؛ دەتوانیت بە دەست داخڵیان بکەیت.',
+      rowDuplicated: (n) => `${n} ڕیزی تر لەم بابەتە زیادکرا.`,
     },
     clearDatesBtn: 'سڕینەوەی بەروارەکان',
+    duplicateRowBtn: 'دووبارە',
+    duplicateRowTitle: 'دووبارەکردنەوەی ئەم بابەتە/ڕیزە لە خوارەوەی خۆی',
+    duplicateMultiLabel: 'ژمارەی دووبارەکردنەوەی ئەم بابەتە',
     coverCopy: {
       subtitle: 'بەرگی سپی فەرمی بۆ فۆڕمەکان دروست بکە، زانیارییەکان و لۆگۆ بە ئارەزووی خۆت دابنێ',
       clearAllBtn: 'بەتاڵکردنەوەی هەمووی',
@@ -559,8 +567,12 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
       dailyPerHallBuilt: 'بۆ هەر رۆژەکێ لاپەڕەیەک هاتە چێکرن و هەر وانە د رێزەکا تایبەت دا هاتە دانان.',
       dayImported: (day) => `وانە و پۆلێن رۆژا ${day} ب رێزێن جودا هاتنە هاوردەکرن.`,
       bookletProctorDatesCleared: 'هەمی رێککەفتێن فۆرما ب هاتنە ژێبرن؛ دشێی ب دەست بنڤیسی.',
+      rowDuplicated: (n) => `${n} رێزێن دی ژ ڤێ وانەیێ هاتنە زێدەکرن.`,
     },
     clearDatesBtn: 'ژێبرنا رێککەفتان',
+    duplicateRowBtn: 'دووبارە',
+    duplicateRowTitle: 'دووبارەکرنا ڤێ وانە/رێزێ ل خوارا وێ',
+    duplicateMultiLabel: 'هەژمارا دووبارەکرنا ڤێ وانەیێ',
     coverCopy: {
       subtitle: 'بەرگێ سپی یێ فەرمی بۆ فۆرمان چێبکە، زانیاری و لۆگۆی ب دڵێ خۆ دانە',
       clearAllBtn: 'ڤالاکرنا هەمیان',
@@ -727,8 +739,12 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
       dailyPerHallBuilt: 'تم إنشاء صفحة لكل يوم مع إدراج كل مادة في صف مخصص.',
       dayImported: (day) => `تم استيراد مواد وصفوف يوم ${day} في صفوف منفصلة.`,
       bookletProctorDatesCleared: 'تم مسح جميع تواريخ الاستمارة ب؛ يمكنك إدخالها يدوياً.',
+      rowDuplicated: (n) => `تمت إضافة ${n} صفوف مكررة من هذه المادة.`,
     },
     clearDatesBtn: 'مسح التواريخ',
+    duplicateRowBtn: 'تكرار',
+    duplicateRowTitle: 'تكرار هذه المادة / الصف أسفله مباشرة',
+    duplicateMultiLabel: 'عدد مرات تكرار هذه المادة',
     coverCopy: {
       subtitle: 'إنشاء غلاف أبيض رسمي للاستمارات مع إمكانية إدخال البيانات وإضافة الشعار',
       clearAllBtn: 'تفريغ الكل',
@@ -895,8 +911,12 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
       dailyPerHallBuilt: 'Built one page per day with separate rows per hall and subject.',
       dayImported: (day) => `Imported subjects & grades for ${day}.`,
       bookletProctorDatesCleared: 'All dates in Form B were cleared for manual entry.',
+      rowDuplicated: (n) => `Added ${n} duplicate row(s) for this subject.`,
     },
     clearDatesBtn: 'Clear Dates',
+    duplicateRowBtn: 'Duplicate',
+    duplicateRowTitle: 'Duplicate this subject row directly below',
+    duplicateMultiLabel: 'Number of copies to duplicate',
     coverCopy: {
       subtitle: 'Create a clean white official cover page with custom text and logo for any form',
       clearAllBtn: 'Clear All',
@@ -1504,6 +1524,152 @@ export const ExamFormsManager: React.FC = () => {
       </div>
     );
   };
+
+  const duplicateRowsInArray = <T extends { id: string }>(
+    rows: T[],
+    rowId: string,
+    prefix: string,
+    count = 1
+  ): { nextRows: T[]; clonedIds: string[] } => {
+    const safeCount = Math.max(1, Math.min(50, Math.floor(count)));
+    const idx = rows.findIndex((r) => r.id === rowId);
+    if (idx === -1) return { nextRows: rows, clonedIds: [] };
+    const source = rows[idx];
+    const clones = Array.from({ length: safeCount }, () => ({
+      ...source,
+      id: makeId(prefix),
+    }));
+    return {
+      nextRows: [...rows.slice(0, idx + 1), ...clones, ...rows.slice(idx + 1)],
+      clonedIds: clones.map((c) => c.id),
+    };
+  };
+
+  const duplicateFormRow = (
+    formId: Exclude<ExamFormId, 'cover'>,
+    rowId: string,
+    count = 1,
+    pageId?: string
+  ) => {
+    const safeCount = Math.max(1, Math.min(50, Math.floor(count)));
+    setState((prev) => {
+      let clonedIds: string[] = [];
+      let nextState = prev;
+
+      if (formId === 'audit') {
+        const res = duplicateRowsInArray(prev.audit.rows, rowId, 'au', safeCount);
+        clonedIds = res.clonedIds;
+        nextState = { ...prev, audit: { ...prev.audit, rows: res.nextRows } };
+      } else if (formId === 'booklet-proctor') {
+        const res = duplicateRowsInArray(prev.bookletProctor.rows, rowId, 'bp', safeCount);
+        clonedIds = res.clonedIds;
+        nextState = {
+          ...prev,
+          bookletProctor: { ...prev.bookletProctor, rows: res.nextRows },
+        };
+      } else if (formId === 'booklet-teacher') {
+        const res = duplicateRowsInArray(prev.bookletTeacher.rows, rowId, 'bt', safeCount);
+        clonedIds = res.clonedIds;
+        nextState = {
+          ...prev,
+          bookletTeacher: { ...prev.bookletTeacher, rows: res.nextRows },
+        };
+      } else if (formId === 'questions') {
+        const res = duplicateRowsInArray(prev.questions.rows, rowId, 'qr', safeCount);
+        clonedIds = res.clonedIds;
+        nextState = { ...prev, questions: { ...prev.questions, rows: res.nextRows } };
+      } else if (formId === 'daily-handover' && pageId) {
+        nextState = {
+          ...prev,
+          dailyHandover: {
+            ...prev.dailyHandover,
+            pages: prev.dailyHandover.pages.map((p) => {
+              if (p.id !== pageId) return p;
+              const res = duplicateRowsInArray(p.rows, rowId, 'dh_row', safeCount);
+              clonedIds = res.clonedIds;
+              return { ...p, rows: res.nextRows };
+            }),
+          },
+        };
+      } else if (formId === 'absences' && pageId) {
+        const isFirst = prev.absences.pages[0]?.id === pageId;
+        let nextPages = prev.absences.pages.map((p) => {
+          if (p.id !== pageId) return p;
+          const res = duplicateRowsInArray(p.rows, rowId, 'sa', safeCount);
+          clonedIds = res.clonedIds;
+          return {
+            ...p,
+            customized: isFirst ? p.customized : true,
+            rows: res.nextRows,
+          };
+        });
+        let nextHallGrades = prev.absences.hallGrades ?? {};
+        if (isFirst && (prev.absences.mirrorFromFirstHall ?? true)) {
+          const mirrored = mirrorFirstHallToPages(nextPages, nextHallGrades, proctoringSource);
+          nextPages = mirrored.pages;
+          nextHallGrades = mirrored.hallGrades;
+        }
+        nextState = {
+          ...prev,
+          absences: {
+            ...prev.absences,
+            pages: nextPages,
+            hallGrades: nextHallGrades,
+          },
+        };
+      }
+
+      if (clonedIds.length === 0) return prev;
+      const sourceColor = prev.colorSettings.rowColors?.[formId]?.[rowId];
+      if (!sourceColor) return nextState;
+      const currentFormColors = { ...(nextState.colorSettings.rowColors?.[formId] ?? {}) };
+      clonedIds.forEach((cid) => {
+        currentFormColors[cid] = sourceColor;
+      });
+      return {
+        ...nextState,
+        colorSettings: {
+          ...nextState.colorSettings,
+          rowColors: {
+            ...nextState.colorSettings.rowColors,
+            [formId]: currentFormColors,
+          },
+        },
+      };
+    });
+    showToast(uiCopy.toasts.rowDuplicated(formatNum(safeCount)));
+  };
+
+  const renderRowDuplicateControl = (onDuplicate: (count: number) => void) => (
+    <div className="inline-flex items-center rounded border border-indigo-200 bg-white overflow-hidden shrink-0">
+      <button
+        type="button"
+        onClick={() => onDuplicate(1)}
+        title={uiCopy.duplicateRowTitle}
+        className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-50 cursor-pointer"
+      >
+        <Copy className="h-2.5 w-2.5" />
+        <span>{uiCopy.duplicateRowBtn}</span>
+      </button>
+      <select
+        value=""
+        aria-label={uiCopy.duplicateMultiLabel}
+        title={uiCopy.duplicateMultiLabel}
+        onChange={(e) => {
+          const count = Number(e.target.value);
+          if (count > 0) onDuplicate(count);
+        }}
+        className="border-s border-indigo-200 bg-indigo-50/70 px-1 py-0.5 text-[10px] font-bold text-indigo-800 hover:bg-indigo-100 cursor-pointer focus:outline-none"
+      >
+        <option value="">×...</option>
+        {[2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30].map((n) => (
+          <option key={n} value={n}>
+            ×{formatNum(n)}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
 
   const renderMultiGradeSelector = (
     currentValue: string,
@@ -3755,7 +3921,10 @@ export const ExamFormsManager: React.FC = () => {
                               {uiCopy.rowPrefix} #{formatNum(idx + 1)}{' '}
                               {row.subject ? `— ${row.subject}` : uiCopy.handwrittenBlankNote}
                             </span>
-                            <div className="flex items-center gap-2 shrink-0">
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {renderRowDuplicateControl((n) =>
+                                duplicateFormRow('audit', row.id, n)
+                              )}
                               {renderRowColorControl('audit', row.id)}
                               {state.audit.rows.length > 1 && (
                                 <button
@@ -4140,7 +4309,10 @@ export const ExamFormsManager: React.FC = () => {
                               {uiCopy.rowPrefix} #{formatNum(idx + 1)}{' '}
                               {row.subject ? `— ${row.subject}` : ''}
                             </span>
-                            <div className="flex items-center gap-2 shrink-0">
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {renderRowDuplicateControl((n) =>
+                                duplicateFormRow('booklet-proctor', row.id, n)
+                              )}
                               {renderRowColorControl('booklet-proctor', row.id)}
                               {state.bookletProctor.rows.length > 1 && (
                                 <button
@@ -4426,7 +4598,10 @@ export const ExamFormsManager: React.FC = () => {
                               {uiCopy.rowPrefix} #{formatNum(idx + 1)}{' '}
                               {row.subject ? `— ${row.subject}` : ''}
                             </span>
-                            <div className="flex items-center gap-2 shrink-0">
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {renderRowDuplicateControl((n) =>
+                                duplicateFormRow('booklet-teacher', row.id, n)
+                              )}
                               {renderRowColorControl('booklet-teacher', row.id)}
                               {state.bookletTeacher.rows.length > 1 && (
                                 <button
@@ -5242,7 +5417,10 @@ export const ExamFormsManager: React.FC = () => {
                                   ? `— ${row.subject}`
                                   : ''}
                               </span>
-                              <div className="flex items-center gap-2 shrink-0">
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {renderRowDuplicateControl((n) =>
+                                  duplicateFormRow('absences', row.id, n, activeAbsencePage.id)
+                                )}
                                 {renderRowColorControl('absences', row.id)}
                                 {activeAbsencePage.rows.length > 1 && (
                                   <button
@@ -5777,7 +5955,10 @@ export const ExamFormsManager: React.FC = () => {
                               {row.subject ? ` — ${row.subject}` : ''}
                               {row.grade ? ` (${row.grade})` : ''}
                             </span>
-                            <div className="flex items-center gap-2 shrink-0">
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {renderRowDuplicateControl((n) =>
+                                duplicateFormRow('daily-handover', row.id, n, activeDailyPage.id)
+                              )}
                               {renderRowColorControl('daily-handover', row.id)}
                               {activeDailyPage.rows.length > 1 && (
                                 <button
@@ -6166,7 +6347,10 @@ export const ExamFormsManager: React.FC = () => {
                             <span className="font-bold text-indigo-950 truncate">
                               {uiCopy.subjectItemTitle(formatNum(idx + 1), row.subject)}
                             </span>
-                            <div className="flex items-center gap-2 shrink-0">
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {renderRowDuplicateControl((n) =>
+                                duplicateFormRow('questions', row.id, n)
+                              )}
                               {renderRowColorControl('questions', row.id)}
                               {state.questions.rows.length > 1 && (
                                 <button
