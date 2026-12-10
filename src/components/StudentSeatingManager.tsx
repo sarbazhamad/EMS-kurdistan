@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
+  DoorOpen,
   Download,
   FileDown,
   FileJson,
@@ -42,6 +43,7 @@ import { ExamFormLogoPosition, ExamFormPrintTheme } from '../types/examForms';
 import {
   SeatingColorSettings,
   SeatingDistributionMode,
+  SeatingDoorPosition,
   SeatingStudent,
   StudentSeatingState,
 } from '../types/studentSeating';
@@ -122,6 +124,11 @@ interface SeatingCopy {
   rowsLabel: string;
   colsLabel: string;
   seatsWord: string;
+  doorLabel: string;
+  doorRight: string;
+  doorCenter: string;
+  doorLeft: string;
+  doorNone: string;
   headerTitle: string;
   importHeaderBtn: string;
   directorateLabel: string;
@@ -224,9 +231,14 @@ const COPY: Record<AppLanguage, SeatingCopy> = {
     rowsLabel: 'ڕیز',
     colsLabel: 'ستوون',
     seatsWord: 'مێز',
+    doorLabel: 'دەرگا',
+    doorRight: 'ڕاست',
+    doorCenter: 'ناوەڕاست',
+    doorLeft: 'چەپ',
+    doorNone: 'بێ دەرگا',
     headerTitle: 'زانیاری سەرپەڕە',
     importHeaderBtn: 'هاوردە لە چاودێری / فۆڕم',
-    directorateLabel: 'بەڕێوەبەرایەتی پەروەردە',
+    directorateLabel: 'بەڕێوەبەرێتی پەروەردە',
     schoolNameLabel: 'ناوی خوێندنگا',
     examCycleLabel: 'خولی تاقیکردنەوە',
     academicYearLabel: 'ساڵی خوێندن',
@@ -332,6 +344,11 @@ const COPY: Record<AppLanguage, SeatingCopy> = {
     rowsLabel: 'رێز',
     colsLabel: 'ستوون',
     seatsWord: 'مێز',
+    doorLabel: 'دەرگەهـ',
+    doorRight: 'راست',
+    doorCenter: 'ناڤەڕاست',
+    doorLeft: 'چەپ',
+    doorNone: 'بێ دەرگەهـ',
     headerTitle: 'زانیاریێن سەرپەڕەی',
     importHeaderBtn: 'هاوردە ژ چاڤدێری / فۆرم',
     directorateLabel: 'رێڤەبەریا پەروەردێ',
@@ -440,6 +457,11 @@ const COPY: Record<AppLanguage, SeatingCopy> = {
     rowsLabel: 'صف',
     colsLabel: 'عمود',
     seatsWord: 'مقعد',
+    doorLabel: 'الباب',
+    doorRight: 'يمين',
+    doorCenter: 'وسط',
+    doorLeft: 'يسار',
+    doorNone: 'بدون',
     headerTitle: 'بيانات الترويسة',
     importHeaderBtn: 'استيراد من المراقبة / النماذج',
     directorateLabel: 'مديرية التربية',
@@ -548,6 +570,11 @@ const COPY: Record<AppLanguage, SeatingCopy> = {
     rowsLabel: 'Rows',
     colsLabel: 'Cols',
     seatsWord: 'seats',
+    doorLabel: 'Door',
+    doorRight: 'Right',
+    doorCenter: 'Center',
+    doorLeft: 'Left',
+    doorNone: 'None',
     headerTitle: 'Sheet Header',
     importHeaderBtn: 'Import from Proctoring / Forms',
     directorateLabel: 'Directorate',
@@ -612,7 +639,13 @@ const COPY: Record<AppLanguage, SeatingCopy> = {
   },
 };
 
-export const StudentSeatingManager: React.FC = () => {
+interface StudentSeatingManagerProps {
+  onOpenStudentMode?: () => void;
+}
+
+export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
+  onOpenStudentMode,
+}) => {
   const { lang, dir, formatNum } = useLanguage();
   const copy = COPY[lang];
 
@@ -1206,6 +1239,18 @@ export const StudentSeatingManager: React.FC = () => {
     });
   };
 
+  const handleUpdateHallDoorPosition = (
+    hallId: string,
+    doorPosition: SeatingDoorPosition
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      halls: prev.halls.map((h) =>
+        h.id === hallId ? { ...h, doorPosition } : h
+      ),
+    }));
+  };
+
   const handleAddHall = () => {
     setState((prev) => {
       const num = prev.halls.length + 1;
@@ -1214,6 +1259,7 @@ export const StudentSeatingManager: React.FC = () => {
         name: `${copy.hallPrefix} ${formatNum(num)}`,
         rows: 4,
         columns: 4,
+        doorPosition: 'right' as SeatingDoorPosition,
       };
       return {
         ...prev,
@@ -1226,11 +1272,15 @@ export const StudentSeatingManager: React.FC = () => {
   const handleImportHalls = () => {
     const shared = loadSharedSchoolSetup(lang);
     if (shared.halls && shared.halls.length > 0) {
+      const normalizedHalls = shared.halls.map((h) => ({
+        ...h,
+        doorPosition: h.doorPosition ?? ('right' as SeatingDoorPosition),
+      }));
       setState((prev) => ({
         ...prev,
-        halls: shared.halls!,
-        activeHallId: shared.halls![0].id,
-        placements: sanitizePlacements(prev.placements, prev.students, shared.halls!),
+        halls: normalizedHalls,
+        activeHallId: normalizedHalls[0].id,
+        placements: sanitizePlacements(prev.placements, prev.students, normalizedHalls),
       }));
     }
   };
@@ -1396,6 +1446,22 @@ export const StudentSeatingManager: React.FC = () => {
           <span>
             {copy.capacityLabel}: <strong className="text-indigo-700">{formatNum(totalCapacity)}</strong>
           </span>
+          {onOpenStudentMode && (
+            <button
+              type="button"
+              onClick={onOpenStudentMode}
+              className="inline-flex items-center gap-1 rounded-lg border border-teal-300 bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-800 hover:bg-teal-100 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span>
+                {lang === 'en'
+                  ? 'Student View (?student)'
+                  : lang === 'ar'
+                  ? 'صفحة الطالب (?student)'
+                  : 'پەڕەی خوێندکاران (?student)'}
+              </span>
+            </button>
+          )}
         </div>
       </section>
 
@@ -1763,6 +1829,7 @@ export const StudentSeatingManager: React.FC = () => {
                           header: { ...prev.header, directorate: e.target.value },
                         }))
                       }
+                      placeholder={lang === 'ckb' ? 'بەڕێوەبەرێتی پەروەردەی ........' : undefined}
                       className="w-full rounded-lg border border-slate-300 px-2 py-1 text-xs"
                     />
                   </div>
@@ -2330,6 +2397,40 @@ export const StudentSeatingManager: React.FC = () => {
                   <span className="text-[11px] font-bold text-indigo-700 tabular-nums">
                     {formatNum(activeHallCapacity)} {copy.seatsWord}
                   </span>
+
+                  <div className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50/70 px-1.5 py-0.5">
+                    <DoorOpen className="h-3.5 w-3.5 text-amber-700 shrink-0" />
+                    <span className="text-[11px] font-semibold text-amber-900">
+                      {copy.doorLabel}:
+                    </span>
+                    {(
+                      [
+                        { id: 'right', label: copy.doorRight },
+                        { id: 'center', label: copy.doorCenter },
+                        { id: 'left', label: copy.doorLeft },
+                        { id: 'none', label: copy.doorNone },
+                      ] as Array<{ id: SeatingDoorPosition; label: string }>
+                    ).map((opt) => {
+                      const isActiveDoor =
+                        (activeHall.doorPosition ?? 'right') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            handleUpdateHallDoorPosition(activeHall.id, opt.id)
+                          }
+                          className={`rounded px-1.5 py-0.5 text-[11px] font-bold cursor-pointer transition-colors ${
+                            isActiveDoor
+                              ? 'bg-amber-600 text-white'
+                              : 'text-amber-900 hover:bg-amber-100'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
 
                   {state.halls.length > 1 && (
                     <button

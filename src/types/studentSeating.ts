@@ -3,6 +3,8 @@ import { SheetFontFamily } from '../utils/fontRegistry';
 
 export type SeatingDistributionMode = 'sequential' | 'random';
 
+export type SeatingDoorPosition = 'right' | 'center' | 'left' | 'none';
+
 export interface SeatingStudent {
   id: string;
   fullName: string;
@@ -15,6 +17,7 @@ export interface SeatingHall {
   name: string;
   rows: number;
   columns: number;
+  doorPosition?: SeatingDoorPosition;
 }
 
 export interface SeatingHeaderConfig {

@@ -3,29 +3,82 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Globe } from 'lucide-react';
 import { ExamFormsManager } from './components/ExamFormsManager';
 import { ExamScheduleBuilder } from './components/ExamScheduleBuilder';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ProctoringScheduler } from './components/ProctoringScheduler';
 import { PWAInstallBanner, PWAInstallButton } from './components/PWAInstallButton';
+import { StudentHallLookup } from './components/StudentHallLookup';
 import { StudentSeatingManager } from './components/StudentSeatingManager';
 import { WelcomeSplash } from './components/WelcomeSplash';
 import { useLanguage } from './contexts/LanguageContext';
 import { AppLanguage, LANGUAGE_OPTIONS } from './i18n/translations';
 
-type ActiveModule = 'proctoring' | 'exam-schedule' | 'exam-forms' | 'student-seating';
+type ActiveModule =
+  | 'proctoring'
+  | 'exam-schedule'
+  | 'exam-forms'
+  | 'student-seating'
+  | 'student-lookup';
+
+function isStudentUrlActive(): boolean {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  if (params.has('student') || params.get('mode') === 'student') {
+    return true;
+  }
+  return window.location.hash === '#student';
+}
 
 export default function App() {
   const { lang, setLang, dir, t } = useLanguage();
-  const [showSplash, setShowSplash] = useState(true);
+  const [isStandaloneStudentMode, setIsStandaloneStudentMode] = useState<boolean>(() =>
+    isStudentUrlActive()
+  );
+  const [showSplash, setShowSplash] = useState<boolean>(() => !isStudentUrlActive());
   const [activeModule, setActiveModule] = useState<ActiveModule>('proctoring');
   const [logoError, setLogoError] = useState(false);
+
+  useEffect(() => {
+    const syncFromUrl = () => {
+      const next = isStudentUrlActive();
+      setIsStandaloneStudentMode(next);
+      if (next) setShowSplash(false);
+    };
+    window.addEventListener('popstate', syncFromUrl);
+    window.addEventListener('hashchange', syncFromUrl);
+    return () => {
+      window.removeEventListener('popstate', syncFromUrl);
+      window.removeEventListener('hashchange', syncFromUrl);
+    };
+  }, []);
+
+  const openStandaloneStudentMode = useCallback(() => {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('student', '1');
+      window.history.pushState({}, '', url.toString());
+    } catch {
+      // Fallback to state transition only if pushState fails
+    }
+    setShowSplash(false);
+    setIsStandaloneStudentMode(true);
+  }, []);
 
   const handleSplashComplete = useCallback(() => {
     setShowSplash(false);
   }, []);
+
+  if (isStandaloneStudentMode) {
+    return (
+      <>
+        <StudentHallLookup />
+        <OfflineIndicator />
+      </>
+    );
+  }
 
   return (
     <div dir={dir} className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
@@ -57,11 +110,11 @@ export default function App() {
           </div>
 
           {/* Zone 2: Module Navigation Links (Desktop) */}
-          <nav className="hidden lg:flex items-center gap-2 text-sm font-semibold">
+          <nav className="hidden lg:flex items-center gap-1.5 xl:gap-2 text-xs xl:text-sm font-semibold">
             <button
               type="button"
               onClick={() => setActiveModule('proctoring')}
-              className={`rounded-lg px-3.5 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`rounded-lg px-2.5 xl:px-3 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 activeModule === 'proctoring'
                   ? 'bg-sky-400 text-slate-950 font-bold shadow-md ring-2 ring-sky-200/80'
                   : 'bg-white/10 text-slate-100 hover:bg-sky-500/25 hover:text-white'
@@ -73,7 +126,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setActiveModule('exam-schedule')}
-              className={`rounded-lg px-3.5 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`rounded-lg px-2.5 xl:px-3 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 activeModule === 'exam-schedule'
                   ? 'bg-emerald-400 text-slate-950 font-bold shadow-md ring-2 ring-emerald-200/80'
                   : 'bg-white/10 text-slate-100 hover:bg-emerald-500/25 hover:text-white'
@@ -85,7 +138,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setActiveModule('exam-forms')}
-              className={`rounded-lg px-3.5 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`rounded-lg px-2.5 xl:px-3 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 activeModule === 'exam-forms'
                   ? 'bg-amber-400 text-slate-950 font-bold shadow-md ring-2 ring-amber-200/80'
                   : 'bg-white/10 text-slate-100 hover:bg-amber-500/25 hover:text-white'
@@ -97,13 +150,25 @@ export default function App() {
             <button
               type="button"
               onClick={() => setActiveModule('student-seating')}
-              className={`rounded-lg px-3.5 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`rounded-lg px-2.5 xl:px-3 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 activeModule === 'student-seating'
                   ? 'bg-violet-400 text-slate-950 font-bold shadow-md ring-2 ring-violet-200/80'
                   : 'bg-white/10 text-slate-100 hover:bg-violet-500/25 hover:text-white'
               }`}
             >
               {t.shell.nav.studentSeating}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveModule('student-lookup')}
+              className={`rounded-lg px-2.5 xl:px-3 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                activeModule === 'student-lookup'
+                  ? 'bg-teal-400 text-slate-950 font-bold shadow-md ring-2 ring-teal-200/80'
+                  : 'bg-white/10 text-slate-100 hover:bg-teal-500/25 hover:text-white'
+              }`}
+            >
+              {t.shell.nav.studentLookup}
             </button>
           </nav>
 
@@ -133,7 +198,7 @@ export default function App() {
         </div>
 
         {/* Compact / Mobile Module Switcher Bar */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:hidden border-t border-slate-700/60 bg-slate-900/60 px-3 py-1.5 gap-1.5">
+        <div className="grid grid-cols-2 sm:grid-cols-5 lg:hidden border-t border-slate-700/60 bg-slate-900/60 px-3 py-1.5 gap-1.5">
           <button
             type="button"
             onClick={() => setActiveModule('proctoring')}
@@ -178,6 +243,17 @@ export default function App() {
           >
             {t.shell.nav.studentSeatingShort}
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveModule('student-lookup')}
+            className={`col-span-2 sm:col-span-1 rounded-md py-1.5 px-2 text-xs font-bold transition-colors truncate cursor-pointer ${
+              activeModule === 'student-lookup'
+                ? 'bg-teal-400 text-slate-950 shadow-xs'
+                : 'bg-white/10 text-slate-100 hover:bg-white/20'
+            }`}
+          >
+            {t.shell.nav.studentLookupShort}
+          </button>
         </div>
       </header>
 
@@ -189,8 +265,10 @@ export default function App() {
           <ExamScheduleBuilder />
         ) : activeModule === 'exam-forms' ? (
           <ExamFormsManager />
+        ) : activeModule === 'student-seating' ? (
+          <StudentSeatingManager onOpenStudentMode={openStandaloneStudentMode} />
         ) : (
-          <StudentSeatingManager />
+          <StudentHallLookup />
         )}
       </main>
 

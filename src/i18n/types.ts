@@ -55,10 +55,12 @@ export interface TranslationDictionary {
       examSchedule: string;
       examForms: string;
       studentSeating: string;
+      studentLookup: string;
       proctoringShort: string;
       examScheduleShort: string;
       examFormsShort: string;
       studentSeatingShort: string;
+      studentLookupShort: string;
     };
     footer: {
       schoolName: string;

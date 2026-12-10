@@ -191,7 +191,6 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
         {hasLogo && (logoPos === 'right' || logoPos === 'both') && renderLogo()}
         <div style={{ position: 'relative', zIndex: 2, minWidth: 0 }}>
           <div style={{ fontWeight: 700 }}>
-            {t.examForms.headerEditor.directorate}:{' '}
             {localizeText(state.header.directorate) || '................'}
           </div>
           <div>

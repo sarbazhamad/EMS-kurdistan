@@ -75,12 +75,14 @@ export function loadSharedSchoolSetup(lang: AppLanguage = 'ckb'): {
   } = { header: {} };
 
   try {
+    const legacyDir = 'بەڕێوەبەرایەتی پەروەردەی گشتی / سلێمانی';
     const formsRaw = localStorage.getItem('zend_exam_forms_v2');
     if (formsRaw) {
       const parsed = JSON.parse(formsRaw);
       if (parsed?.header) {
+        const rawDir = parsed.header.directorate ?? '';
         result.header = {
-          directorate: parsed.header.directorate ?? '',
+          directorate: rawDir === legacyDir ? LOCALIZED_DEFAULTS[lang].directorate : rawDir,
           schoolName: parsed.header.schoolName ?? '',
           examCycle: parsed.header.examCycle ?? '',
           academicYear: parsed.header.academicYear ?? '',
@@ -97,12 +99,14 @@ export function loadSharedSchoolSetup(lang: AppLanguage = 'ckb'): {
   }
 
   try {
+    const legacyDir = 'بەڕێوەبەرایەتی پەروەردەی گشتی / سلێمانی';
     const procRaw = localStorage.getItem('zend_proctoring_scheduler_v2');
     if (procRaw) {
       const parsed = JSON.parse(procRaw);
       if (parsed?.header) {
+        const procDir = parsed.header.directorate === legacyDir ? '' : (parsed.header.directorate ?? '');
         result.header = {
-          directorate: result.header.directorate || parsed.header.directorate || '',
+          directorate: result.header.directorate || procDir || '',
           schoolName: result.header.schoolName || parsed.header.schoolName || '',
           examCycle: result.header.examCycle || parsed.header.examType || '',
           academicYear: result.header.academicYear || parsed.header.academicYear || '',
@@ -254,19 +258,21 @@ export function createInitialStudentSeatingState(
   const shared = loadSharedSchoolSetup(lang);
   const halls: SeatingHall[] =
     shared.halls && shared.halls.length > 0
-      ? shared.halls
+      ? shared.halls.map((h) => ({ ...h, doorPosition: h.doorPosition ?? 'right' }))
       : [
           {
             id: 'hall_1',
             name: lang === 'en' ? 'Hall 1' : lang === 'ar' ? 'القاعة ١' : 'هۆڵی ١',
             rows: 4,
             columns: 4,
+            doorPosition: 'right',
           },
           {
             id: 'hall_2',
             name: lang === 'en' ? 'Hall 2' : lang === 'ar' ? 'القاعة ٢' : 'هۆڵی ٢',
             rows: 4,
             columns: 3,
+            doorPosition: 'right',
           },
         ];
 
@@ -352,6 +358,12 @@ export function normalizeStudentSeatingState(
               : `${lang === 'en' ? 'Hall' : 'هۆڵی'} ${formatDigits(idx + 1, lang)}`,
           rows: Math.max(1, Math.min(30, Number(h.rows) || 4)),
           columns: Math.max(1, Math.min(10, Number(h.columns) || 4)),
+          doorPosition:
+            h.doorPosition === 'left' ||
+            h.doorPosition === 'center' ||
+            h.doorPosition === 'none'
+              ? h.doorPosition
+              : 'right',
         }))
       : fallback.halls;
 
@@ -396,6 +408,10 @@ export function normalizeStudentSeatingState(
     header: {
       ...fallback.header,
       ...(obj.header ?? {}),
+      directorate:
+        obj.header?.directorate === 'بەڕێوەبەرایەتی پەروەردەی گشتی / سلێمانی'
+          ? fallback.header.directorate
+          : (obj.header?.directorate ?? fallback.header.directorate),
     },
     logo: obj.logo ?? fallback.logo,
     colorSettings: {

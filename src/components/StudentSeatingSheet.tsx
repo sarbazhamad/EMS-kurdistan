@@ -1,5 +1,5 @@
 import React from 'react';
-import { X } from 'lucide-react';
+import { DoorOpen, X } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { getPresetFormPalette } from '../data/examFormsData';
 import {
@@ -9,7 +9,11 @@ import {
   normalizeTextKey,
 } from '../data/studentSeatingEngine';
 import { AppLanguage } from '../i18n/types';
-import { SeatingStudent, StudentSeatingState } from '../types/studentSeating';
+import {
+  SeatingDoorPosition,
+  SeatingStudent,
+  StudentSeatingState,
+} from '../types/studentSeating';
 import { resolveFontStacks } from '../utils/fontRegistry';
 import { AnchoredLogo } from './AnchoredLogo';
 
@@ -30,6 +34,7 @@ const SHEET_COPY: Record<
   {
     sheetTitle: string;
     boardLabel: string;
+    doorLabel: string;
     rowWord: string;
     colWord: string;
     deskWord: string;
@@ -48,7 +53,8 @@ const SHEET_COPY: Record<
 > = {
   ckb: {
     sheetTitle: 'نەخشەی دابەشکردنی خوێندکاران لە هۆڵی تاقیکردنەوە',
-    boardLabel: 'تەختە و مێزی چاودێری هۆڵ (پێشەوە)',
+    boardLabel: 'تەختە و مێزی چاودێری',
+    doorLabel: 'دەرگای هۆڵ',
     rowWord: 'ڕیز',
     colWord: 'ستوون',
     deskWord: 'مێز',
@@ -66,7 +72,8 @@ const SHEET_COPY: Record<
   },
   badini: {
     sheetTitle: 'نەخشێ دابەشکرنا قوتابیان ل هۆلا ئەزموونێ',
-    boardLabel: 'تەختە و مێزێ چاڤدێرێ هۆلێ (پێشی)',
+    boardLabel: 'تەختە و مێزێ چاڤدێری',
+    doorLabel: 'دەرگەهێ هۆلێ',
     rowWord: 'رێز',
     colWord: 'ستوون',
     deskWord: 'مێز',
@@ -84,7 +91,8 @@ const SHEET_COPY: Record<
   },
   ar: {
     sheetTitle: 'مخطط توزيع الطلاب في قاعة الامتحان',
-    boardLabel: 'السبورة ومكتب المراقب (الأمام)',
+    boardLabel: 'السبورة ومكتب المراقب',
+    doorLabel: 'باب القاعة',
     rowWord: 'صف',
     colWord: 'عمود',
     deskWord: 'مقعد',
@@ -102,7 +110,8 @@ const SHEET_COPY: Record<
   },
   en: {
     sheetTitle: 'Examination Hall Student Seating Chart',
-    boardLabel: 'Front Board & Proctor Desk',
+    boardLabel: 'Board & Proctor Desk',
+    doorLabel: 'Hall Door',
     rowWord: 'Row',
     colWord: 'Col',
     deskWord: 'Desk',
@@ -183,20 +192,27 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
   const useStageColors = state.colorByGrade !== false;
   const gradeColorMap = useStageColors
     ? buildGradeColorMap(state.students)
-    : new Map<string, ReturnType<typeof buildGradeColorMap> extends Map<string, infer V> ? V : never>();
+    : new Map<
+        string,
+        ReturnType<typeof buildGradeColorMap> extends Map<string, infer V>
+          ? V
+          : never
+      >();
 
   const hallsToRender = state.printAllHalls
     ? state.halls
     : state.halls.filter((h) => h.id === state.activeHallId);
 
-  const renderHalls = hallsToRender.length > 0 ? hallsToRender : state.halls.slice(0, 1);
+  const renderHalls =
+    hallsToRender.length > 0 ? hallsToRender : state.halls.slice(0, 1);
 
   const hasLogo = Boolean(state.logo?.show && state.logo?.dataUrl);
   const logoPos = state.logo?.position ?? 'right';
 
-  const renderLogo = () => {
+  const renderLogo = (maxLogoSize?: number) => {
     if (!state.logo?.show || !state.logo?.dataUrl) return null;
-    const sz = Math.max(16, Math.min(200, state.logo.size || 56));
+    const rawSz = Math.max(16, Math.min(200, state.logo.size || 56));
+    const sz = maxLogoSize ? Math.min(rawSz, maxLogoSize) : rawSz;
     const isLightHeader =
       palette.headerBg.toLowerCase() === '#ffffff' ||
       palette.headerBg.toLowerCase() === '#fff';
@@ -206,9 +222,11 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
         src={state.logo.dataUrl}
         alt={t.examForms.headerEditor.logoTitle}
         size={sz}
-        slotSize={52}
+        slotSize={Math.min(52, sz)}
         borderRadius="6px"
-        backgroundColor={showLightBacking ? 'rgba(255,255,255,0.92)' : 'transparent'}
+        backgroundColor={
+          showLightBacking ? 'rgba(255,255,255,0.92)' : 'transparent'
+        }
         padding={showLightBacking ? '2px' : '0px'}
       />
     );
@@ -227,17 +245,20 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
       <style media="print">{`
         @page {
           size: ${isA3 ? 'A3' : 'A4'} ${isLandscape ? 'landscape' : 'portrait'};
-          margin: 5mm;
+          margin: 4mm;
         }
         .seating-sheet-auto {
-          height: auto !important;
-          min-height: 95vh !important;
+          height: 97vh !important;
+          max-height: 97vh !important;
+          min-height: 0 !important;
           width: 100% !important;
           max-width: none !important;
           margin: 0 !important;
           box-shadow: none !important;
           border: none !important;
-          overflow: visible !important;
+          overflow: hidden !important;
+          break-inside: avoid !important;
+          page-break-inside: avoid !important;
         }
       `}</style>
       {renderHalls.map((hall, pageIdx) => {
@@ -245,51 +266,221 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
         const cols = Math.max(1, hall.columns);
         const offset = hallOffsets.get(hall.id) ?? 0;
         const summary = computeHallSummary(hall, state.placements, studentMap);
+        const doorPosition: SeatingDoorPosition = hall.doorPosition ?? 'right';
 
-        // Compute available grid box and auto-scale rows, columns, font sizes & padding to fill the selected page
-        const logoReserve = state.logo?.show && state.logo?.dataUrl ? Math.max(64, (state.logo.size || 56) + 20) : 64;
-        const headerEst = Math.max(88 * paperScale, logoReserve + (state.header.subHeaderNote?.trim() ? 22 : 10));
-        const boardBarEst = 38 * paperScale;
-        const footerEst = (summary.stageBreakdown.length > 0 ? 148 : 106) * paperScale;
+        // Compact chrome automatically when row count grows so EVERY hall always stays on 1 page
+        const isDense = rows >= 8;
+        const isUltraDense = rows >= 14;
+        const effectiveSheetPadY = isUltraDense
+          ? Math.max(10, sheetPadY - 6)
+          : isDense
+          ? Math.max(12, sheetPadY - 3)
+          : sheetPadY;
+
+        const maxLogoSize = isUltraDense ? 34 : isDense ? 44 : undefined;
+        const activeLogoSize =
+          state.logo?.show && state.logo?.dataUrl
+            ? Math.min(
+                Math.max(16, Math.min(200, state.logo.size || 56)),
+                maxLogoSize ?? 200
+              )
+            : 44;
+        const logoReserve = hasLogo ? Math.max(52, activeLogoSize + 14) : 52;
+        const headerEst = isUltraDense
+          ? Math.max(62 * paperScale, logoReserve + 12)
+          : isDense
+          ? Math.max(74 * paperScale, logoReserve + 14)
+          : Math.max(
+              88 * paperScale,
+              logoReserve + (state.header.subHeaderNote?.trim() ? 22 : 12)
+            );
+        const boardDoorEst = (isUltraDense ? 30 : isDense ? 34 : 38) * paperScale;
+        const footerEst =
+          (summary.stageBreakdown.length > 0
+            ? isUltraDense
+              ? 104
+              : isDense
+              ? 122
+              : 146
+            : isUltraDense
+            ? 74
+            : isDense
+            ? 88
+            : 104) * paperScale;
+
         const rowHeaderWidth = Math.round(
-          Math.max(40, Math.min(72, 52 * paperScale * (cols >= 7 ? 0.85 : 1)))
+          Math.max(
+            30,
+            Math.min(
+              70,
+              (isUltraDense ? 38 : 50) * paperScale * (cols >= 7 ? 0.85 : 1)
+            )
+          )
         );
-        const gridGap = rows >= 8 || cols >= 8 ? 4 : isA3 ? 8 : 6;
-        const availGridH = Math.max(240, sheetHeight - sheetPadY * 2 - headerEst - boardBarEst - footerEst);
-        const availGridW = Math.max(240, sheetWidth - sheetPadX * 2 - rowHeaderWidth - gridGap * cols);
-        const estColHeaderH = Math.round(24 * paperScale);
+        const gridGap = isUltraDense ? 2 : rows >= 8 || cols >= 8 ? 3 : isA3 ? 7 : 5;
+        const availGridH = Math.max(
+          180,
+          sheetHeight -
+            effectiveSheetPadY * 2 -
+            headerEst -
+            boardDoorEst -
+            footerEst
+        );
+        const availGridW = Math.max(
+          240,
+          sheetWidth - sheetPadX * 2 - rowHeaderWidth - gridGap * cols
+        );
+        const estColHeaderH = isUltraDense
+          ? 18
+          : isDense
+          ? 21
+          : Math.round(24 * paperScale);
         const estRowH = (availGridH - estColHeaderH - gridGap * rows) / rows;
         const estColW = availGridW / cols;
 
-        const maxByHeight = Math.max(7.5, estRowH * 0.21);
-        const maxByWidth = Math.max(7.5, estColW * 0.115);
+        const cellLayoutMode: 'normal' | 'compact' | 'ultra' =
+          estRowH >= 52 ? 'normal' : estRowH >= 30 ? 'compact' : 'ultra';
+
         const spaciousBoost = Math.min(
           4.5,
           Math.max(0, (Math.min(estRowH, estColW) - 86) * 0.05)
         );
-        const effectiveNameSize =
-          Math.round(
-            Math.max(
-              7.5,
-              Math.min(state.fontSize * paperScale + spaciousBoost, maxByHeight, maxByWidth)
-            ) * 10
-          ) / 10;
-        const effectiveMetaSize = Math.round(Math.max(6.5, effectiveNameSize - 2) * 10) / 10;
-        const effectiveDeskSize = Math.round(Math.max(6.5, effectiveNameSize - 2.5) * 10) / 10;
+
+        let effectiveNameSize: number;
+        let effectiveMetaSize: number;
+        let effectiveDeskSize: number;
+
+        if (cellLayoutMode === 'ultra') {
+          effectiveNameSize =
+            Math.round(
+              Math.max(
+                5.5,
+                Math.min(
+                  10,
+                  state.fontSize * paperScale,
+                  estRowH * 0.42,
+                  estColW * 0.1
+                )
+              ) * 10
+            ) / 10;
+          effectiveMetaSize =
+            Math.round(Math.max(5, Math.min(8.5, effectiveNameSize - 1.2)) * 10) / 10;
+          effectiveDeskSize =
+            Math.round(Math.max(5, Math.min(8.5, effectiveNameSize - 1.4)) * 10) / 10;
+        } else if (cellLayoutMode === 'compact') {
+          effectiveNameSize =
+            Math.round(
+              Math.max(
+                6,
+                Math.min(
+                  12,
+                  state.fontSize * paperScale,
+                  estRowH * 0.28,
+                  estColW * 0.115
+                )
+              ) * 10
+            ) / 10;
+          effectiveMetaSize =
+            Math.round(Math.max(5.5, Math.min(9.5, effectiveNameSize - 1.5)) * 10) /
+            10;
+          effectiveDeskSize =
+            Math.round(Math.max(5.5, Math.min(9.5, effectiveNameSize - 1.8)) * 10) /
+            10;
+        } else {
+          const maxByHeight = Math.max(7.5, estRowH * 0.21);
+          const maxByWidth = Math.max(7.5, estColW * 0.115);
+          effectiveNameSize =
+            Math.round(
+              Math.max(
+                7.5,
+                Math.min(
+                  state.fontSize * paperScale + spaciousBoost,
+                  maxByHeight,
+                  maxByWidth
+                )
+              ) * 10
+            ) / 10;
+          effectiveMetaSize =
+            Math.round(Math.max(6.5, effectiveNameSize - 2) * 10) / 10;
+          effectiveDeskSize =
+            Math.round(Math.max(6.5, effectiveNameSize - 2.5) * 10) / 10;
+        }
+
         const effectiveAxisSize =
           Math.round(
             Math.max(
-              7.5,
-              Math.min(13 * paperScale, (state.fontSize - 1.5) * paperScale, estColW * 0.14)
+              6,
+              Math.min(
+                13 * paperScale,
+                (state.fontSize - 1.5) * paperScale,
+                estColW * 0.14,
+                estRowH * 0.42
+              )
             ) * 10
           ) / 10;
-        const effectiveCellPadY = Math.max(
-          2,
-          Math.min(16, Math.round(Math.min(state.cellPadding * paperScale, estRowH * 0.11)))
+
+        const effectiveCellPadY =
+          cellLayoutMode === 'ultra'
+            ? 1
+            : cellLayoutMode === 'compact'
+            ? 2
+            : Math.max(
+                2,
+                Math.min(
+                  16,
+                  Math.round(Math.min(state.cellPadding * paperScale, estRowH * 0.1))
+                )
+              );
+        const effectiveCellPadX =
+          cellLayoutMode === 'ultra'
+            ? 4
+            : Math.max(3, Math.min(12, Math.round(6 * paperScale)));
+
+        const baseChromeFont =
+          Math.round(Math.max(9.5, (state.fontSize - 1) * paperScale) * 10) / 10;
+        const chromeFontSize = isUltraDense
+          ? Math.min(baseChromeFont, 9.5)
+          : isDense
+          ? Math.min(baseChromeFont, 10.5)
+          : baseChromeFont;
+
+        const doorBadge =
+          doorPosition !== 'none' ? (
+            <div
+              dir={dir}
+              className="inline-flex items-center gap-1.5 rounded-md border-2 font-bold whitespace-nowrap shrink-0"
+              style={{
+                borderColor: '#d97706',
+                backgroundColor: '#fef3c7',
+                color: '#78350f',
+                padding: `${isUltraDense ? 2 : 3}px ${Math.round(9 * paperScale)}px`,
+                fontSize: `${Math.max(9, chromeFontSize - 0.5)}px`,
+                lineHeight: 1.2,
+              }}
+            >
+              <DoorOpen className="h-3.5 w-3.5 shrink-0" />
+              <span>{copy.doorLabel}</span>
+            </div>
+          ) : null;
+
+        const boardBar = (
+          <div
+            dir={dir}
+            className="inline-flex items-center justify-center gap-2 rounded-md font-bold whitespace-nowrap"
+            style={{
+              backgroundColor: palette.thBg,
+              color: palette.thText,
+              border: `1px solid ${palette.strongBorder}`,
+              borderTop: `2.5px solid ${palette.accent}`,
+              padding: `${isUltraDense ? 2 : 4}px ${Math.round(18 * paperScale)}px`,
+              fontSize: `${chromeFontSize}px`,
+              lineHeight: 1.25,
+              minWidth: isUltraDense ? '180px' : '240px',
+            }}
+          >
+            <span>{copy.boardLabel}</span>
+          </div>
         );
-        const effectiveCellPadX = Math.max(3, Math.min(12, Math.round(6 * paperScale)));
-        const chromeFontSize = Math.round(Math.max(9.5, (state.fontSize - 1) * paperScale) * 10) / 10;
-        const minRowTrackPx = Math.max(40, Math.floor(Math.max(40, estRowH)));
 
         return (
           <div
@@ -298,8 +489,11 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
             className="print-only-sheet seating-sheet-auto mx-auto flex flex-col bg-white shadow-md border border-slate-300"
             style={{
               width: `${sheetWidth}px`,
+              height: `${sheetHeight}px`,
               minHeight: `${sheetHeight}px`,
-              padding: `${sheetPadY}px ${sheetPadX}px`,
+              maxHeight: `${sheetHeight}px`,
+              overflow: 'hidden',
+              padding: `${effectiveSheetPadY}px ${sheetPadX}px`,
               fontFamily: bodyFont,
               color: palette.rowText,
               boxSizing: 'border-box',
@@ -307,42 +501,54 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
           >
             {/* Official 3-Zone Header */}
             <div
+              className="shrink-0"
               style={{
                 backgroundColor: palette.headerBg,
                 color: palette.headerText,
                 borderBottom: `3px solid ${palette.accent}`,
                 borderRadius:
-                  state.printTheme === 'formal-bw' && !cs?.useCustomColors ? '0px' : '8px',
+                  state.printTheme === 'formal-bw' && !cs?.useCustomColors
+                    ? '0px'
+                    : '8px',
                 padding:
                   state.printTheme === 'formal-bw' && !cs?.useCustomColors
-                    ? '4px 4px 10px 4px'
-                    : '10px 16px',
-                marginBottom: '10px',
+                    ? isUltraDense
+                      ? '2px 4px 5px 4px'
+                      : '4px 4px 8px 4px'
+                    : isUltraDense
+                    ? '5px 12px'
+                    : isDense
+                    ? '7px 14px'
+                    : '9px 16px',
+                marginBottom: isUltraDense ? '4px' : isDense ? '6px' : '8px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: '12px',
+                gap: '10px',
               }}
             >
               <div
                 style={{
-                  flex: '0 0 30%',
+                  flex: '0 0 29%',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '10px',
+                  gap: '8px',
                   fontSize: `${chromeFontSize}px`,
-                  lineHeight: 1.55,
+                  lineHeight: isUltraDense ? 1.3 : 1.45,
                 }}
               >
-                {hasLogo && (logoPos === 'right' || logoPos === 'both') && renderLogo()}
+                {hasLogo &&
+                  (logoPos === 'right' || logoPos === 'both') &&
+                  renderLogo(maxLogoSize)}
                 <div className="min-w-0">
                   <div style={{ fontWeight: 700 }}>
-                    {t.examForms.headerEditor.directorate}:{' '}
                     {localizeText(state.header.directorate) || '................'}
                   </div>
                   <div>
                     {t.examForms.headerEditor.schoolName}:{' '}
-                    <strong>{localizeText(state.header.schoolName) || '................'}</strong>
+                    <strong>
+                      {localizeText(state.header.schoolName) || '................'}
+                    </strong>
                   </div>
                 </div>
               </div>
@@ -354,31 +560,41 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
-                  gap: '2px',
+                  gap: '1px',
                 }}
               >
-                {hasLogo && logoPos === 'center' && renderLogo()}
+                {hasLogo && logoPos === 'center' && renderLogo(maxLogoSize)}
                 <div
                   style={{
-                    fontSize: `${Math.round((state.fontSize + 3.5) * paperScale * 10) / 10}px`,
+                    fontSize: `${
+                      Math.round(
+                        (state.fontSize + (isUltraDense ? 1.5 : isDense ? 2.5 : 3.5)) *
+                          paperScale *
+                          10
+                      ) / 10
+                    }px`,
                     fontWeight: 800,
                     color: palette.subTitleColor,
                     fontFamily: headingFont,
-                    lineHeight: 1.35,
+                    lineHeight: 1.25,
                   }}
                 >
                   {copy.sheetTitle} — {hall.name}
                 </div>
-                {state.header.subHeaderNote?.trim() && (
-                  <div
-                    style={{
-                      fontSize: `${Math.max(9.5, chromeFontSize - 0.5)}px`,
-                      opacity: 0.9,
-                    }}
-                  >
-                    {localizeText(state.header.subHeaderNote)}
-                  </div>
-                )}
+                <div
+                  className="tabular-nums"
+                  style={{
+                    fontSize: `${Math.max(8.5, chromeFontSize - 1)}px`,
+                    opacity: 0.9,
+                  }}
+                >
+                  {formatNum(rows)} × {formatNum(cols)} ·{' '}
+                  {(state.paperSize ?? 'a4').toUpperCase()} ·{' '}
+                  {formatNum(pageIdx + 1)} / {formatNum(renderHalls.length)}
+                  {state.header.subHeaderNote?.trim()
+                    ? ` · ${localizeText(state.header.subHeaderNote)}`
+                    : ''}
+                </div>
               </div>
 
               <div
@@ -387,10 +603,10 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'flex-end',
-                  gap: '10px',
+                  gap: '8px',
                   textAlign: isRtl ? 'left' : 'right',
                   fontSize: `${chromeFontSize}px`,
-                  lineHeight: 1.55,
+                  lineHeight: isUltraDense ? 1.3 : 1.45,
                 }}
               >
                 <div className="min-w-0">
@@ -400,45 +616,22 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                   </div>
                   <div className="tabular-nums">
                     {t.examForms.headerEditor.academicYear}:{' '}
-                    <strong>{formatNum(localizeText(state.header.academicYear))}</strong>
+                    <strong>
+                      {formatNum(localizeText(state.header.academicYear))}
+                    </strong>
                   </div>
                 </div>
-                {hasLogo && logoPos === 'both' && renderLogo()}
+                {hasLogo && logoPos === 'both' && renderLogo(maxLogoSize)}
               </div>
             </div>
 
-            {/* Front Board / Proctor Bar */}
+            {/* Hall Grid (Locked Strictly Inside Available Single-Page Height) */}
             <div
-              style={{
-                backgroundColor: palette.thBg,
-                color: palette.thText,
-                border: `1px solid ${palette.strongBorder}`,
-                borderBottom: `2px solid ${palette.accent}`,
-                borderRadius: '6px',
-                padding: `${Math.round(5 * paperScale)}px ${Math.round(12 * paperScale)}px`,
-                marginBottom: `${Math.round(8 * paperScale)}px`,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                fontSize: `${chromeFontSize}px`,
-                fontWeight: 700,
-              }}
-            >
-              <span>{copy.boardLabel}</span>
-              <span className="tabular-nums">
-                {hall.name} ({formatNum(rows)} × {formatNum(cols)}) ·{' '}
-                {(state.paperSize ?? 'a4').toUpperCase()} ·{' '}
-                {formatNum(pageIdx + 1)} / {formatNum(renderHalls.length)}
-              </span>
-            </div>
-
-            {/* Hall Grid (Auto-Stretches Rows & Columns to Fill A4 / A3 Page) */}
-            <div
-              className="grow shrink-0 basis-auto grid items-stretch"
+              className="flex-1 min-h-0 grid items-stretch overflow-hidden"
               style={{
                 gap: `${gridGap}px`,
                 gridTemplateColumns: `${rowHeaderWidth}px repeat(${cols}, minmax(0, 1fr))`,
-                gridTemplateRows: `auto repeat(${rows}, minmax(${minRowTrackPx}px, 1fr))`,
+                gridTemplateRows: `auto repeat(${rows}, minmax(0, 1fr))`,
               }}
             >
               {/* Top-Left Corner Spacer + Column Headers */}
@@ -446,12 +639,15 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
               {Array.from({ length: cols }).map((_, cIdx) => (
                 <div
                   key={`col_h_${cIdx}`}
-                  className="rounded border py-1 text-center font-bold tabular-nums flex items-center justify-center"
+                  className={`rounded border text-center font-bold tabular-nums flex items-center justify-center overflow-hidden ${
+                    isUltraDense ? 'py-0.5' : 'py-1'
+                  }`}
                   style={{
                     backgroundColor: palette.softBg,
                     borderColor: palette.border,
                     color: palette.primary,
                     fontSize: `${effectiveAxisSize}px`,
+                    lineHeight: 1.1,
                   }}
                 >
                   {copy.colWord} {formatNum(cIdx + 1)}
@@ -463,15 +659,18 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                 <React.Fragment key={`row_${rIdx}`}>
                   {/* Row Header */}
                   <div
-                    className="rounded border flex items-center justify-center text-center px-1 font-bold tabular-nums"
+                    className="rounded border flex items-center justify-center text-center px-1 font-bold tabular-nums min-h-0 overflow-hidden whitespace-nowrap"
                     style={{
                       backgroundColor: palette.softBg,
                       borderColor: palette.border,
                       color: palette.primary,
                       fontSize: `${effectiveAxisSize}px`,
+                      lineHeight: 1.05,
                     }}
                   >
-                    {copy.rowWord} {formatNum(rIdx + 1)}
+                    {estRowH < 22
+                      ? formatNum(rIdx + 1)
+                      : `${copy.rowWord} ${formatNum(rIdx + 1)}`}
                   </div>
 
                   {/* Desk Cells */}
@@ -519,7 +718,9 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                           e.preventDefault();
                           setDragOverKey(null);
                           try {
-                            const raw = e.dataTransfer.getData('application/x-seating-cell');
+                            const raw = e.dataTransfer.getData(
+                              'application/x-seating-cell'
+                            );
                             if (!raw) return;
                             const parsed = JSON.parse(raw) as {
                               hallId: string;
@@ -531,14 +732,25 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                             ) {
                               return;
                             }
-                            onSwapOrMoveCells(parsed, { hallId: hall.id, slotIndex: slotIdx });
+                            onSwapOrMoveCells(parsed, {
+                              hallId: hall.id,
+                              slotIndex: slotIdx,
+                            });
                           } catch {
                             // ignore invalid drag payload
                           }
                         }}
-                        onClick={onCellClick ? () => onCellClick(hall.id, slotIdx) : undefined}
-                        className={`group relative rounded-md border flex flex-col justify-between min-w-0 transition-colors ${
-                          onCellClick ? 'cursor-pointer hover:ring-2 hover:ring-indigo-400' : ''
+                        onClick={
+                          onCellClick ? () => onCellClick(hall.id, slotIdx) : undefined
+                        }
+                        className={`group relative rounded-md border flex min-h-0 min-w-0 overflow-hidden transition-colors ${
+                          cellLayoutMode === 'ultra'
+                            ? 'flex-row items-center justify-between gap-1'
+                            : 'flex-col justify-between'
+                        } ${
+                          onCellClick
+                            ? 'cursor-pointer hover:ring-2 hover:ring-indigo-400'
+                            : ''
                         } ${isSelected || isDragTarget ? 'ring-2 ring-indigo-600' : ''}`}
                         style={{
                           borderColor:
@@ -550,7 +762,9 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                               ? palette.strongBorder
                               : palette.border,
                           borderWidth:
-                            stageColor && !isSelected && !isDragTarget ? '1.5px' : undefined,
+                            stageColor && !isSelected && !isDragTarget
+                              ? '1.5px'
+                              : undefined,
                           backgroundColor:
                             isSelected || isDragTarget
                               ? '#eef2ff'
@@ -562,72 +776,210 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                           padding: `${effectiveCellPadY}px ${effectiveCellPadX}px`,
                         }}
                       >
-                        {/* Top row: Desk # + quick remove button */}
-                        <div className="flex items-center justify-between gap-1 shrink-0">
-                          <span
-                            className="font-bold tabular-nums leading-none"
-                            style={{
-                              fontSize: `${effectiveDeskSize}px`,
-                              color: stageColor ? stageColor.accent : palette.primary,
-                            }}
-                          >
-                            {copy.deskWord} #{formatNum(deskNum)}
-                          </span>
-
-                          {stu && onRemoveFromCell && (
-                            <button
-                              type="button"
-                              title={copy.removeTitle}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onRemoveFromCell(hall.id, slotIdx);
-                              }}
-                              className="no-print opacity-70 group-hover:opacity-100 rounded p-0.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
-                            >
-                              <X className="h-3 w-3" />
-                            </button>
-                          )}
-                        </div>
-
-                        {/* Cell Body: Student Name, Grade & Branch */}
-                        {stu ? (
-                          <div className="my-auto py-0.5 text-center space-y-0.5 min-w-0">
-                            <div
-                              className="font-bold leading-snug break-words"
+                        {cellLayoutMode === 'ultra' ? (
+                          <>
+                            <span
+                              className="font-bold tabular-nums leading-none shrink-0"
                               style={{
-                                fontSize: `${effectiveNameSize}px`,
-                                color: stageColor ? stageColor.text : palette.rowText,
+                                fontSize: `${effectiveDeskSize}px`,
+                                color: stageColor
+                                  ? stageColor.accent
+                                  : palette.primary,
                               }}
                             >
-                              {stu.fullName}
-                            </div>
-                            <div
-                              className="leading-tight break-words"
-                              style={{
-                                fontSize: `${effectiveMetaSize}px`,
-                                color: stageColor ? stageColor.accent : '#334155',
-                              }}
-                            >
-                              <span className="font-semibold">
-                                {stu.grade || '—'}
-                              </span>
-                              {stu.branch && (
-                                <>
-                                  <span aria-hidden="true"> · </span>
-                                  <span className="font-medium opacity-90">
-                                    {stu.branch}
+                              #{formatNum(deskNum)}
+                            </span>
+                            {stu ? (
+                              <>
+                                <span
+                                  className="font-bold truncate flex-1 text-center leading-none"
+                                  style={{
+                                    fontSize: `${effectiveNameSize}px`,
+                                    color: stageColor
+                                      ? stageColor.text
+                                      : palette.rowText,
+                                  }}
+                                >
+                                  {stu.fullName}
+                                </span>
+                                {stu.grade && (
+                                  <span
+                                    className="font-semibold truncate shrink-0 leading-none opacity-85"
+                                    style={{
+                                      fontSize: `${effectiveMetaSize}px`,
+                                      color: stageColor
+                                        ? stageColor.accent
+                                        : '#334155',
+                                      maxWidth: '28%',
+                                    }}
+                                  >
+                                    {stu.grade}
                                   </span>
-                                </>
+                                )}
+                                {onRemoveFromCell && (
+                                  <button
+                                    type="button"
+                                    title={copy.removeTitle}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onRemoveFromCell(hall.id, slotIdx);
+                                    }}
+                                    className="no-print opacity-0 group-hover:opacity-100 rounded p-0 text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+                                  >
+                                    <X className="h-2.5 w-2.5" />
+                                  </button>
+                                )}
+                              </>
+                            ) : (
+                              <span
+                                className="flex-1 text-center text-slate-400 font-medium leading-none truncate"
+                                style={{ fontSize: `${effectiveMetaSize}px` }}
+                              >
+                                {copy.emptyDesk}
+                              </span>
+                            )}
+                          </>
+                        ) : cellLayoutMode === 'compact' ? (
+                          <>
+                            <div className="flex items-center justify-between gap-1 shrink-0 min-w-0">
+                              <span
+                                className="font-bold tabular-nums leading-none shrink-0"
+                                style={{
+                                  fontSize: `${effectiveDeskSize}px`,
+                                  color: stageColor
+                                    ? stageColor.accent
+                                    : palette.primary,
+                                }}
+                              >
+                                #{formatNum(deskNum)}
+                              </span>
+                              <div className="flex items-center gap-0.5 min-w-0">
+                                {stu && (
+                                  <span
+                                    className="font-semibold truncate leading-none"
+                                    style={{
+                                      fontSize: `${effectiveMetaSize}px`,
+                                      color: stageColor
+                                        ? stageColor.accent
+                                        : '#334155',
+                                    }}
+                                  >
+                                    {stu.grade || '—'}
+                                    {stu.branch ? ` · ${stu.branch}` : ''}
+                                  </span>
+                                )}
+                                {stu && onRemoveFromCell && (
+                                  <button
+                                    type="button"
+                                    title={copy.removeTitle}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onRemoveFromCell(hall.id, slotIdx);
+                                    }}
+                                    className="no-print opacity-60 group-hover:opacity-100 rounded p-0 text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+                                  >
+                                    <X className="h-2.5 w-2.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                            {stu ? (
+                              <div
+                                className="my-auto font-bold text-center truncate leading-tight"
+                                style={{
+                                  fontSize: `${effectiveNameSize}px`,
+                                  color: stageColor
+                                    ? stageColor.text
+                                    : palette.rowText,
+                                }}
+                              >
+                                {stu.fullName}
+                              </div>
+                            ) : (
+                              <div
+                                className="my-auto text-center text-slate-400 font-medium leading-none"
+                                style={{ fontSize: `${effectiveMetaSize}px` }}
+                              >
+                                {copy.emptyDesk}
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            {/* Top row: Desk # + quick remove button */}
+                            <div className="flex items-center justify-between gap-1 shrink-0">
+                              <span
+                                className="font-bold tabular-nums leading-none"
+                                style={{
+                                  fontSize: `${effectiveDeskSize}px`,
+                                  color: stageColor
+                                    ? stageColor.accent
+                                    : palette.primary,
+                                }}
+                              >
+                                {copy.deskWord} #{formatNum(deskNum)}
+                              </span>
+
+                              {stu && onRemoveFromCell && (
+                                <button
+                                  type="button"
+                                  title={copy.removeTitle}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onRemoveFromCell(hall.id, slotIdx);
+                                  }}
+                                  className="no-print opacity-70 group-hover:opacity-100 rounded p-0.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
                               )}
                             </div>
-                          </div>
-                        ) : (
-                          <div
-                            className="my-auto text-center text-slate-400 font-medium"
-                            style={{ fontSize: `${effectiveMetaSize}px` }}
-                          >
-                            {copy.emptyDesk}
-                          </div>
+
+                            {/* Cell Body: Student Name, Grade & Branch */}
+                            {stu ? (
+                              <div className="my-auto py-0.5 text-center space-y-0.5 min-w-0">
+                                <div
+                                  className="font-bold leading-snug break-words"
+                                  style={{
+                                    fontSize: `${effectiveNameSize}px`,
+                                    color: stageColor
+                                      ? stageColor.text
+                                      : palette.rowText,
+                                  }}
+                                >
+                                  {stu.fullName}
+                                </div>
+                                <div
+                                  className="leading-tight break-words"
+                                  style={{
+                                    fontSize: `${effectiveMetaSize}px`,
+                                    color: stageColor
+                                      ? stageColor.accent
+                                      : '#334155',
+                                  }}
+                                >
+                                  <span className="font-semibold">
+                                    {stu.grade || '—'}
+                                  </span>
+                                  {stu.branch && (
+                                    <>
+                                      <span aria-hidden="true"> · </span>
+                                      <span className="font-medium opacity-90">
+                                        {stu.branch}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            ) : (
+                              <div
+                                className="my-auto text-center text-slate-400 font-medium"
+                                style={{ fontSize: `${effectiveMetaSize}px` }}
+                              >
+                                {copy.emptyDesk}
+                              </div>
+                            )}
+                          </>
                         )}
                       </div>
                     );
@@ -636,20 +988,60 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
               ))}
             </div>
 
+            {/* Bottom of Grid: Board & Proctor Desk + Physical Door (Left / Center / Right / None) */}
+            <div
+              dir="ltr"
+              className="shrink-0"
+              style={{
+                marginTop: isUltraDense ? '4px' : isDense ? '5px' : '7px',
+                display: 'grid',
+                gridTemplateColumns: '1fr auto 1fr',
+                alignItems: 'center',
+                gap: '8px',
+              }}
+            >
+              <div style={{ justifySelf: 'start' }}>
+                {doorPosition === 'left' && doorBadge}
+              </div>
+              <div
+                style={{
+                  justifySelf: 'center',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                }}
+              >
+                {boardBar}
+                {doorPosition === 'center' && doorBadge}
+              </div>
+              <div style={{ justifySelf: 'end' }}>
+                {doorPosition === 'right' && doorBadge}
+              </div>
+            </div>
+
             {/* Bottom of Page: Per-Stage Hall Participants Summary + Official Signatures */}
             <div
-              className="mt-2.5 pt-2 space-y-2 shrink-0"
+              className={`shrink-0 ${
+                isUltraDense
+                  ? 'mt-1 pt-1 space-y-1'
+                  : isDense
+                  ? 'mt-1.5 pt-1.5 space-y-1.5'
+                  : 'mt-2 pt-1.5 space-y-1.5'
+              }`}
               style={{ borderTop: `2px solid ${palette.border}` }}
             >
               {/* Per-Stage Count Strip */}
               <div
-                className="rounded-md border px-3 py-1.5"
+                className={`rounded-md border ${
+                  isUltraDense ? 'px-2 py-1' : 'px-3 py-1.5'
+                }`}
                 style={{
                   backgroundColor: palette.softBg,
                   borderColor: palette.border,
                 }}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-0.5">
                   <span
                     className="font-bold"
                     style={{
@@ -684,14 +1076,18 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                 {summary.stageBreakdown.length === 0 ? (
                   <div
                     className="text-slate-500"
-                    style={{ fontSize: `${Math.max(9.5, chromeFontSize - 0.5)}px` }}
+                    style={{
+                      fontSize: `${Math.max(8.5, chromeFontSize - 0.5)}px`,
+                    }}
                   >
                     {copy.noParticipantsYet}
                   </div>
                 ) : (
                   <table
                     className="w-full border-collapse tabular-nums"
-                    style={{ fontSize: `${Math.max(9.5, chromeFontSize - 0.5)}px` }}
+                    style={{
+                      fontSize: `${Math.max(8.5, chromeFontSize - 0.5)}px`,
+                    }}
                   >
                     <thead>
                       <tr>
@@ -703,10 +1099,18 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                             <th
                               key={`st_h_${st.grade}`}
                               style={{
-                                border: `1px solid ${stColor ? stColor.border : palette.border}`,
-                                backgroundColor: stColor ? stColor.bg : '#ffffff',
-                                color: stColor ? stColor.text : palette.primary,
-                                padding: `${Math.round(3 * paperScale)}px ${Math.round(8 * paperScale)}px`,
+                                border: `1px solid ${
+                                  stColor ? stColor.border : palette.border
+                                }`,
+                                backgroundColor: stColor
+                                  ? stColor.bg
+                                  : '#ffffff',
+                                color: stColor
+                                  ? stColor.text
+                                  : palette.primary,
+                                padding: `${Math.round(
+                                  (isUltraDense ? 1.5 : 2.5) * paperScale
+                                )}px ${Math.round(6 * paperScale)}px`,
                                 fontWeight: 700,
                                 textAlign: 'center',
                               }}
@@ -720,7 +1124,9 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                             border: `1px solid ${palette.border}`,
                             backgroundColor: palette.thBg,
                             color: palette.thText,
-                            padding: `${Math.round(3 * paperScale)}px ${Math.round(8 * paperScale)}px`,
+                            padding: `${Math.round(
+                              (isUltraDense ? 1.5 : 2.5) * paperScale
+                            )}px ${Math.round(6 * paperScale)}px`,
                             fontWeight: 700,
                             textAlign: 'center',
                           }}
@@ -739,35 +1145,46 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                             <td
                               key={`st_c_${st.grade}`}
                               style={{
-                                border: `1px solid ${stColor ? stColor.border : palette.border}`,
+                                border: `1px solid ${
+                                  stColor ? stColor.border : palette.border
+                                }`,
                                 backgroundColor: '#ffffff',
-                                padding: `${Math.round(3 * paperScale)}px ${Math.round(8 * paperScale)}px`,
+                                padding: `${Math.round(
+                                  (isUltraDense ? 1.5 : 2.5) * paperScale
+                                )}px ${Math.round(6 * paperScale)}px`,
                                 textAlign: 'center',
                                 fontWeight: 700,
                               }}
                             >
-                            <div>{formatNum(st.count)}</div>
-                            {st.branches.length > 0 && (
-                              <div
-                                style={{
-                                  fontSize: `${Math.max(8.5, chromeFontSize - 1.5)}px`,
-                                  fontWeight: 500,
-                                  color: '#64748b',
-                                }}
-                              >
-                                {st.branches
-                                  .map((b) => `${b.branch}: ${formatNum(b.count)}`)
-                                  .join(' · ')}
-                              </div>
-                            )}
-                          </td>
+                              <div>{formatNum(st.count)}</div>
+                              {st.branches.length > 0 && (
+                                <div
+                                  style={{
+                                    fontSize: `${Math.max(
+                                      7.5,
+                                      chromeFontSize - 1.5
+                                    )}px`,
+                                    fontWeight: 500,
+                                    color: '#64748b',
+                                  }}
+                                >
+                                  {st.branches
+                                    .map(
+                                      (b) => `${b.branch}: ${formatNum(b.count)}`
+                                    )
+                                    .join(' · ')}
+                                </div>
+                              )}
+                            </td>
                           );
                         })}
                         <td
                           style={{
                             border: `1px solid ${palette.border}`,
                             backgroundColor: '#ffffff',
-                            padding: `${Math.round(3 * paperScale)}px ${Math.round(8 * paperScale)}px`,
+                            padding: `${Math.round(
+                              (isUltraDense ? 1.5 : 2.5) * paperScale
+                            )}px ${Math.round(6 * paperScale)}px`,
                             textAlign: 'center',
                             fontWeight: 800,
                             color: palette.primary,
@@ -786,8 +1203,8 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                 style={{
                   display: 'grid',
                   gridTemplateColumns: 'repeat(2, 1fr)',
-                  gap: '16px',
-                  paddingTop: '4px',
+                  gap: '14px',
+                  paddingTop: isUltraDense ? '1px' : '3px',
                   fontSize: `${chromeFontSize}px`,
                 }}
               >
@@ -797,9 +1214,11 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                   </div>
                   <div
                     style={{
-                      marginTop: `${Math.round(10 * paperScale)}px`,
+                      marginTop: `${Math.round(
+                        (isUltraDense ? 4 : isDense ? 6 : 9) * paperScale
+                      )}px`,
                       color: '#64748b',
-                      fontSize: `${Math.max(9.5, chromeFontSize - 0.5)}px`,
+                      fontSize: `${Math.max(8.5, chromeFontSize - 0.5)}px`,
                     }}
                   >
                     {copy.nameAndSign}: ....................................
@@ -807,13 +1226,16 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                 </div>
                 <div style={{ textAlign: 'center' }}>
                   <div style={{ fontWeight: 700, color: palette.primary }}>
-                    {t.examForms.sheet.principalTitle} — {localizeText(state.header.principalName)}
+                    {t.examForms.sheet.principalTitle} —{' '}
+                    {localizeText(state.header.principalName)}
                   </div>
                   <div
                     style={{
-                      marginTop: `${Math.round(10 * paperScale)}px`,
+                      marginTop: `${Math.round(
+                        (isUltraDense ? 4 : isDense ? 6 : 9) * paperScale
+                      )}px`,
                       color: '#64748b',
-                      fontSize: `${Math.max(9.5, chromeFontSize - 0.5)}px`,
+                      fontSize: `${Math.max(8.5, chromeFontSize - 0.5)}px`,
                     }}
                   >
                     {copy.signAndStamp}: ....................................
