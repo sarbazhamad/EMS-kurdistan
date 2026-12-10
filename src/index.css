@@ -88,6 +88,14 @@
     break-before: page;
     page-break-before: always;
   }
+
+  .print-reset-scale {
+    position: static !important;
+    width: 100% !important;
+    height: auto !important;
+    transform: none !important;
+    margin: 0 !important;
+  }
 }
 
 /* Clean Export Mode (used temporarily when rendering PNG / PDF) */

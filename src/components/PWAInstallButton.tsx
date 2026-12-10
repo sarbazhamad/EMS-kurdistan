@@ -188,6 +188,8 @@ export const PWAInstallBanner: React.FC<{ visible?: boolean }> = ({ visible = tr
     }
   });
 
+  const [iconFailed, setIconFailed] = useState(false);
+
   if (!visible || isInstalled || !isInstallable || dismissed) {
     return null;
   }
@@ -207,11 +209,18 @@ export const PWAInstallBanner: React.FC<{ visible?: boolean }> = ({ visible = tr
       className="no-print fixed bottom-4 end-4 z-40 w-[calc(100%-2rem)] max-w-sm rounded-xl border border-indigo-200/80 bg-white/95 p-3.5 shadow-xl backdrop-blur-sm"
     >
       <div className="flex items-start gap-3">
-        <img
-          src="/app-icon.png"
-          alt={t.shell.iconAlt}
-          className="h-11 w-11 rounded-xl object-contain shrink-0 bg-slate-900 p-0.5"
-        />
+        {!iconFailed ? (
+          <img
+            src="/app-icon.png"
+            alt={t.shell.iconAlt}
+            onError={() => setIconFailed(true)}
+            className="h-11 w-11 rounded-xl object-contain shrink-0 bg-slate-900 p-0.5"
+          />
+        ) : (
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-900 text-amber-300 font-bold text-sm shrink-0">
+            {t.shell.brandFallbackLetter}
+          </div>
+        )}
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
             <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">

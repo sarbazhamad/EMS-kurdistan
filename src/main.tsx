@@ -8,18 +8,24 @@ import './index.css';
 // in production, register the Workbox service worker for full offline support.
 if (import.meta.env.DEV) {
   if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-    navigator.serviceWorker.getRegistrations().then((registrations) => {
-      registrations.forEach((registration) => {
-        registration.unregister();
-      });
-    });
+    navigator.serviceWorker
+      .getRegistrations()
+      .then((registrations) => {
+        registrations.forEach((registration) => {
+          registration.unregister().catch(() => {});
+        });
+      })
+      .catch(() => {});
   }
   if (typeof window !== 'undefined' && 'caches' in window) {
-    caches.keys().then((keys) => {
-      keys.forEach((key) => {
-        caches.delete(key);
-      });
-    });
+    caches
+      .keys()
+      .then((keys) => {
+        keys.forEach((key) => {
+          caches.delete(key).catch(() => {});
+        });
+      })
+      .catch(() => {});
   }
 } else {
   registerSW({

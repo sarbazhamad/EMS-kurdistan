@@ -29,6 +29,12 @@ export const AnchoredLogo: React.FC<AnchoredLogoProps> = ({
   zIndex = 1,
   style,
 }) => {
+  const [imgError, setImgError] = React.useState(false);
+
+  React.useEffect(() => {
+    setImgError(false);
+  }, [src]);
+
   return (
     <div
       style={{
@@ -42,25 +48,28 @@ export const AnchoredLogo: React.FC<AnchoredLogoProps> = ({
         ...style,
       }}
     >
-      <img
-        src={src}
-        alt={alt}
-        style={{
-          position: 'absolute',
-          top: '50%',
-          left: '50%',
-          transform: 'translate(-50%, -50%)',
-          width: `${size}px`,
-          height: `${size}px`,
-          maxWidth: 'none',
-          maxHeight: 'none',
-          objectFit: 'contain',
-          borderRadius,
-          backgroundColor,
-          padding,
-          pointerEvents: 'none',
-        }}
-      />
+      {!imgError && src && (
+        <img
+          src={src}
+          alt={alt}
+          onError={() => setImgError(true)}
+          style={{
+            position: 'absolute',
+            top: '50%',
+            left: '50%',
+            transform: 'translate(-50%, -50%)',
+            width: `${size}px`,
+            height: `${size}px`,
+            maxWidth: 'none',
+            maxHeight: 'none',
+            objectFit: 'contain',
+            borderRadius,
+            backgroundColor,
+            padding,
+            pointerEvents: 'none',
+          }}
+        />
+      )}
     </div>
   );
 };

@@ -230,7 +230,7 @@ async function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onloadend = () => resolve(String(reader.result ?? ''));
-    reader.onerror = () => reject(reader.error);
+    reader.onerror = () => reject(reader.error ?? new Error('Failed to read blob'));
     reader.readAsDataURL(blob);
   });
 }
@@ -338,11 +338,14 @@ async function waitForPaint(): Promise<void> {
   );
 }
 
+const TRANSPARENT_IMAGE_PLACEHOLDER =
+  'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
 function loadImageDimensions(dataUrl: string): Promise<{ width: number; height: number }> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
-    img.onerror = (err) => reject(err);
+    img.onerror = () => reject(new Error('Failed to load captured image dimensions'));
     img.src = dataUrl;
   });
 }
@@ -356,15 +359,76 @@ async function captureElementAsDataUrl(
   if (!hadClass) {
     element.classList.add('export-capture-mode');
   }
+  await waitForPaint();
+  const captureWidth = Math.max(
+    element.scrollWidth,
+    element.offsetWidth,
+    element.clientWidth,
+    1
+  );
+  const captureHeight = Math.max(
+    element.scrollHeight,
+    element.offsetHeight,
+    element.clientHeight,
+    1
+  );
+  const baseOptions = {
+    quality: 1.0,
+    width: captureWidth,
+    height: captureHeight,
+    canvasWidth: captureWidth,
+    canvasHeight: captureHeight,
+    backgroundColor: '#ffffff',
+    cacheBust: false,
+    imagePlaceholder: TRANSPARENT_IMAGE_PLACEHOLDER,
+    onImageErrorHandler: () => undefined,
+    style: {
+      margin: '0',
+      marginLeft: '0',
+      marginRight: '0',
+      marginTop: '0',
+      marginBottom: '0',
+      transform: 'none',
+      boxShadow: 'none',
+      borderRadius: '0',
+      maxWidth: 'none',
+      maxHeight: 'none',
+    },
+  };
   try {
-    await waitForPaint();
-    return await toPng(element, {
-      quality: 1.0,
-      pixelRatio,
-      backgroundColor: '#ffffff',
-      cacheBust: true,
-      fontEmbedCSS,
-    });
+    try {
+      return await toPng(element, {
+        ...baseOptions,
+        pixelRatio,
+        fontEmbedCSS,
+      });
+    } catch {
+      // Fallback 1: retry without embedded webfont CSS (prevents oversized SVG decode Event rejections)
+      try {
+        return await toPng(element, {
+          ...baseOptions,
+          pixelRatio,
+          skipFonts: true,
+          fontEmbedCSS: '',
+        });
+      } catch (err) {
+        // Fallback 2: reduce pixelRatio cleanly for very large sheets (e.g., A3)
+        try {
+          return await toPng(element, {
+            ...baseOptions,
+            pixelRatio: Math.min(pixelRatio, 1.5),
+            skipFonts: true,
+            fontEmbedCSS: '',
+          });
+        } catch (finalErr) {
+          throw finalErr instanceof Error
+            ? finalErr
+            : err instanceof Error
+            ? err
+            : new Error('Failed to render export image');
+        }
+      }
+    }
   } finally {
     if (!hadClass) {
       element.classList.remove('export-capture-mode');
@@ -383,8 +447,8 @@ export async function exportElementAsPng(
   }
   const maxDim = Math.max(element.scrollWidth, element.scrollHeight, 1);
   const safeRatio =
-    maxDim * pixelRatio > 13500
-      ? Math.max(1.25, Math.floor((13500 / maxDim) * 10) / 10)
+    maxDim * pixelRatio > 11000
+      ? Math.max(1.25, Math.floor((11000 / maxDim) * 10) / 10)
       : pixelRatio;
   const fontEmbedCSS = await getSafeFontEmbedCss(extractElementFontFamilies(element));
   const dataUrl = await captureElementAsDataUrl(element, fontEmbedCSS, safeRatio);
@@ -414,7 +478,7 @@ export async function exportElementAsPdf(
   }
   const format = options?.format ?? 'a4';
   const orientation = options?.orientation ?? 'landscape';
-  const pixelRatio = options?.pixelRatio ?? (format === 'a3' ? 2.2 : 2.8);
+  const requestedRatio = options?.pixelRatio ?? (format === 'a3' ? 2.0 : 2.6);
   const marginMm = options?.marginMm ?? 5;
 
   const sheetNodes = element.classList.contains('print-only-sheet')
@@ -445,7 +509,12 @@ export async function exportElementAsPdf(
       doc.addPage(format, orientation);
     }
     const target = targets[i];
-    const dataUrl = await captureElementAsDataUrl(target, fontEmbedCSS, pixelRatio);
+    const maxDim = Math.max(target.scrollWidth, target.scrollHeight, 1);
+    const safeRatio =
+      maxDim * requestedRatio > 11000
+        ? Math.max(1.25, Math.floor((11000 / maxDim) * 10) / 10)
+        : requestedRatio;
+    const dataUrl = await captureElementAsDataUrl(target, fontEmbedCSS, safeRatio);
     const { width: imgW, height: imgH } = await loadImageDimensions(dataUrl);
 
     const scale = Math.min(availWidth / imgW, availHeight / imgH);

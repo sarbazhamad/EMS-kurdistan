@@ -10,7 +10,7 @@ import { ExamScheduleBuilder } from './components/ExamScheduleBuilder';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ProctoringScheduler } from './components/ProctoringScheduler';
 import { PWAInstallBanner, PWAInstallButton } from './components/PWAInstallButton';
-import { StudentHallDistributor } from './components/StudentHallDistributor';
+import { StudentSeatingManager } from './components/StudentSeatingManager';
 import { WelcomeSplash } from './components/WelcomeSplash';
 import { useLanguage } from './contexts/LanguageContext';
 import { AppLanguage, LANGUAGE_OPTIONS } from './i18n/translations';
@@ -190,7 +190,7 @@ export default function App() {
         ) : activeModule === 'exam-forms' ? (
           <ExamFormsManager />
         ) : (
-          <StudentHallDistributor />
+          <StudentSeatingManager />
         )}
       </main>
 
