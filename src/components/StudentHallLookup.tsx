@@ -4,10 +4,8 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  CloudUpload,
   Copy,
   Link2,
-  LogOut,
   MapPin,
   Search,
   X,
@@ -39,8 +37,7 @@ import {
 const MAX_VISIBLE_RESULTS = 15;
 
 export const StudentHallLookup: React.FC = () => {
-  const { user, authBusy, authError, signInWithGoogle, signOutUser, clearAuthError } =
-    useAuth();
+  const { user } = useAuth();
 
   const [seating, setSeating] = useState<PublishedSeatingData>(() =>
     loadPublishedSeatingData()
@@ -55,8 +52,6 @@ export const StudentHallLookup: React.FC = () => {
   const [isLoadingRemote, setIsLoadingRemote] = useState<boolean>(() =>
     Boolean(extractCloudShareIdFromLocation() || extractShareTokenFromLocation())
   );
-  const [isPublishingCloud, setIsPublishingCloud] = useState(false);
-  const [publishError, setPublishError] = useState<string | null>(null);
   const [shareUrl, setShareUrl] = useState<string>('');
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'manual'>('idle');
   const manualInputRef = useRef<HTMLInputElement | null>(null);
@@ -209,7 +204,6 @@ export const StudentHallLookup: React.FC = () => {
   }, [copyStatus]);
 
   const handleCopyLink = async () => {
-    setPublishError(null);
     const activeShareId = urlCloudShareId || ownerCloudShareId;
     const immediateUrl = activeShareId
       ? buildCloudShareUrl(activeShareId)
@@ -228,7 +222,6 @@ export const StudentHallLookup: React.FC = () => {
       }, 30);
     }
 
-    // If the school owner is signed in on their device, ensure latest local data is synced in background
     if (!urlCloudShareId && user && (seating.hasPlacements || seating.hasStudents)) {
       void publishSchoolLookupToCloud(user, seating, scheduleData)
         .then(({ shareId, shareUrl: nextCloudUrl }) => {
@@ -236,54 +229,8 @@ export const StudentHallLookup: React.FC = () => {
           setShareUrl(nextCloudUrl);
         })
         .catch(() => {
-          // error surfaced if explicit publish is clicked
+          // keep compressed share URL active on silent sync failure
         });
-    }
-  };
-
-  const handlePublishToFirebaseAndCopy = async () => {
-    setPublishError(null);
-    clearAuthError();
-    setIsPublishingCloud(true);
-    try {
-      const signedUser = user ?? (await signInWithGoogle());
-      if (!signedUser) {
-        setIsPublishingCloud(false);
-        return;
-      }
-      const { shareId, shareUrl: cloudUrl } = await publishSchoolLookupToCloud(
-        signedUser,
-        seating,
-        scheduleData
-      );
-      setOwnerCloudShareId(shareId);
-      setShareUrl(cloudUrl);
-
-      if (typeof window !== 'undefined') {
-        const params = new URLSearchParams(window.location.search);
-        if (params.has('student') || params.get('mode') === 'student') {
-          try {
-            window.history.replaceState(null, '', cloudUrl);
-          } catch {
-            // ignore
-          }
-        }
-      }
-
-      const ok = await copyTextToClipboard(cloudUrl);
-      if (ok) {
-        setCopyStatus('copied');
-      } else {
-        setCopyStatus('manual');
-        window.setTimeout(() => {
-          manualInputRef.current?.focus();
-          manualInputRef.current?.select();
-        }, 30);
-      }
-    } catch {
-      setPublishError('بڵاوکردنەوە لە فایەربەیس سەرکەوتوو نەبوو، دووبارە هەوڵبدەرەوە.');
-    } finally {
-      setIsPublishingCloud(false);
     }
   };
 
@@ -353,67 +300,27 @@ export const StudentHallLookup: React.FC = () => {
 
           {(seating.hasPlacements || seating.hasStudents) && (
             <div className="pt-2 flex flex-col items-center gap-2">
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                {!urlCloudShareId && (
-                  <button
-                    type="button"
-                    disabled={isPublishingCloud || authBusy}
-                    onClick={handlePublishToFirebaseAndCopy}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#0f1e38] px-4 py-2 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
-                  >
-                    <CloudUpload className="h-4 w-4 shrink-0" />
-                    <span>
-                      {isPublishingCloud || authBusy
-                        ? 'بڵاوکردنەوە...'
-                        : user
-                        ? 'بڵاوکردنەوە و کۆپیکردنی لینک'
-                        : 'بڵاوکردنەوە لە فایەربەیس (لینکی سەربەخۆ)'}
-                    </span>
-                  </button>
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-4 py-2 text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                  copyStatus === 'copied'
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                    : 'border-teal-300 bg-white text-[#0f1e38] hover:bg-teal-50 shadow-xs'
+                }`}
+              >
+                {copyStatus === 'copied' ? (
+                  <>
+                    <Check className="h-4 w-4 text-emerald-600 shrink-0" />
+                    <span>لینکەکە کۆپی کرا — ئامادەیە بۆ ناردن</span>
+                  </>
+                ) : (
+                  <>
+                    <Link2 className="h-4 w-4 text-teal-700 shrink-0" />
+                    <span>کۆپی لینکی خوێندکاران</span>
+                  </>
                 )}
-
-                {(urlCloudShareId || !user || ownerCloudShareId) && (
-                  <button
-                    type="button"
-                    onClick={handleCopyLink}
-                    className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-4 py-2 text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                      copyStatus === 'copied'
-                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                        : 'border-teal-300 bg-white text-[#0f1e38] hover:bg-teal-50 shadow-xs'
-                    }`}
-                  >
-                    {copyStatus === 'copied' ? (
-                      <>
-                        <Check className="h-4 w-4 text-emerald-600 shrink-0" />
-                        <span>لینکەکە کۆپی کرا — ئامادەیە بۆ ناردن</span>
-                      </>
-                    ) : (
-                      <>
-                        <Link2 className="h-4 w-4 text-teal-700 shrink-0" />
-                        <span>کۆپی لینکی خوێندکاران</span>
-                      </>
-                    )}
-                  </button>
-                )}
-
-                {!urlCloudShareId && user && (
-                  <button
-                    type="button"
-                    onClick={() => void signOutUser()}
-                    title={user.email || ''}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer whitespace-nowrap"
-                  >
-                    <LogOut className="h-3.5 w-3.5" />
-                    <span>{user.email || 'چوونەدەرەوە'}</span>
-                  </button>
-                )}
-              </div>
-
-              {(publishError || authError) && (
-                <p className="text-xs font-semibold text-rose-700">
-                  {publishError || authError}
-                </p>
-              )}
+              </button>
 
               {copyStatus === 'manual' && shareUrl && (
                 <div className="w-full max-w-md rounded-xl border border-slate-300 bg-white p-2.5 shadow-xs space-y-1.5 text-right">

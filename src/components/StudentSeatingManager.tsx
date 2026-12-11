@@ -3,7 +3,6 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  CloudUpload,
   DoorOpen,
   Download,
   FileDown,
@@ -12,7 +11,6 @@ import {
   Image as ImageIcon,
   Link2,
   ListOrdered,
-  LogOut,
   Minus,
   Palette,
   Plus,
@@ -664,7 +662,7 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
   onOpenStudentMode,
 }) => {
   const { lang, dir, formatNum } = useLanguage();
-  const { user, authBusy, signInWithGoogle, signOutUser } = useAuth();
+  const { user } = useAuth();
   const copy = COPY[lang];
 
   const [state, setState] = useState<StudentSeatingState>(() => {
@@ -727,9 +725,8 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
   const [sheetNaturalHeight, setSheetNaturalHeight] = useState(0);
   const [shareLookupUrl, setShareLookupUrl] = useState('');
   const [cloudShareId, setCloudShareId] = useState<string | null>(null);
-  const [isPublishingCloud, setIsPublishingCloud] = useState(false);
-  const [cloudNotice, setCloudNotice] = useState<string | null>(null);
   const [copiedStudentLink, setCopiedStudentLink] = useState(false);
+  const [manualCopyOpen, setManualCopyOpen] = useState(false);
 
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const previewFrameRef = useRef<HTMLDivElement | null>(null);
@@ -824,12 +821,6 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
     return () => window.clearTimeout(tId);
   }, [copiedStudentLink]);
 
-  useEffect(() => {
-    if (!cloudNotice) return;
-    const tId = window.setTimeout(() => setCloudNotice(null), 4500);
-    return () => window.clearTimeout(tId);
-  }, [cloudNotice]);
-
   const handleCopyStudentLink = async () => {
     const url =
       (user && cloudShareId ? buildCloudShareUrl(cloudShareId) : shareLookupUrl) ||
@@ -838,8 +829,9 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
     const ok = await copyTextToClipboard(url);
     if (ok) {
       setCopiedStudentLink(true);
-    } else if (onOpenStudentMode) {
-      onOpenStudentMode();
+      setManualCopyOpen(false);
+    } else {
+      setManualCopyOpen(true);
     }
 
     if (user && Object.keys(state.placements).length > 0) {
@@ -855,54 +847,6 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
         .catch(() => {
           // ignore background refresh error
         });
-    }
-  };
-
-  const handlePublishCloudLink = async () => {
-    setCloudNotice(null);
-    setIsPublishingCloud(true);
-    try {
-      const signedUser = user ?? (await signInWithGoogle());
-      if (!signedUser) {
-        setIsPublishingCloud(false);
-        return;
-      }
-      const { shareId, shareUrl } = await publishSchoolLookupToCloud(
-        signedUser,
-        loadPublishedSeatingData(),
-        loadPublishedExamSchedule()
-      );
-      setCloudShareId(shareId);
-      setShareLookupUrl(shareUrl);
-      const ok = await copyTextToClipboard(shareUrl);
-      if (ok) {
-        setCopiedStudentLink(true);
-        setCloudNotice(
-          lang === 'en'
-            ? 'Published to your school space and link copied.'
-            : lang === 'ar'
-            ? 'تم النشر في مساحة مدرستك ونسخ الرابط.'
-            : 'لە فایەربەیس بۆ خوێندنگاکەت بڵاوکرایەوە و لینکەکە کۆپی کرا.'
-        );
-      } else {
-        setCloudNotice(
-          lang === 'en'
-            ? 'Published to your school space. Tap Copy Link.'
-            : lang === 'ar'
-            ? 'تم النشر. اضغط على نسخ الرابط.'
-            : 'بڵاوکرایەوە — ئێستا کرتە لە «کۆپی لینکی خوێندکاران» بکە.'
-        );
-      }
-    } catch {
-      setCloudNotice(
-        lang === 'en'
-          ? 'Could not publish to Firebase. Please retry.'
-          : lang === 'ar'
-          ? 'تعذر النشر على فايربيس، يرجى المحاولة مرة أخرى.'
-          : 'بڵاوکردنەوە لە فایەربەیس سەرکەوتوو نەبوو، دووبارە هەوڵبدەرەوە.'
-      );
-    } finally {
-      setIsPublishingCloud(false);
     }
   };
 
@@ -1590,79 +1534,38 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
             {copy.capacityLabel}: <strong className="text-indigo-700">{formatNum(totalCapacity)}</strong>
           </span>
           {Object.keys(state.placements).length > 0 && (
-            <>
-              <button
-                type="button"
-                disabled={isPublishingCloud || authBusy}
-                onClick={handlePublishCloudLink}
-                className="inline-flex items-center gap-1 rounded-lg bg-[#0f1e38] px-2.5 py-1 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-              >
-                <CloudUpload className="h-3.5 w-3.5" />
-                <span>
-                  {isPublishingCloud || authBusy
-                    ? lang === 'en'
-                      ? 'Publishing...'
-                      : lang === 'ar'
-                      ? 'جاري النشر...'
-                      : 'بڵاوکردنەوە...'
-                    : user
-                    ? lang === 'en'
-                      ? 'Publish & Copy Cloud Link'
-                      : lang === 'ar'
-                      ? 'نشر ونسخ رابط فايربيس'
-                      : 'بڵاوکردنەوە لە فایەربەیس و کۆپی لینک'
-                    : lang === 'en'
-                    ? 'Firebase Short Link'
-                    : lang === 'ar'
-                    ? 'نشر على فايربيس'
-                    : 'فایەربەیس (لینکی سەربەخۆ)'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleCopyStudentLink}
-                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
-                  copiedStudentLink
-                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                    : 'border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-100'
-                }`}
-              >
-                {copiedStudentLink ? (
-                  <>
-                    <Check className="h-3.5 w-3.5" />
-                    <span>
-                      {lang === 'en'
-                        ? 'Link Copied'
-                        : lang === 'ar'
-                        ? 'تم نسخ الرابط'
-                        : 'لینک کۆپی کرا'}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Link2 className="h-3.5 w-3.5" />
-                    <span>
-                      {lang === 'en'
-                        ? 'Copy Student Link'
-                        : lang === 'ar'
-                        ? 'نسخ رابط الطالب'
-                        : 'کۆپی لینکی خوێندکاران'}
-                    </span>
-                  </>
-                )}
-              </button>
-            </>
-          )}
-          {user && (
             <button
               type="button"
-              onClick={() => void signOutUser()}
-              title={user.email || ''}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer whitespace-nowrap shrink-0"
+              onClick={handleCopyStudentLink}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                copiedStudentLink
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                  : 'border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-100'
+              }`}
             >
-              <LogOut className="h-3 w-3" />
-              <span>{user.email ? user.email.split('@')[0] : 'Sign out'}</span>
+              {copiedStudentLink ? (
+                <>
+                  <Check className="h-3.5 w-3.5" />
+                  <span>
+                    {lang === 'en'
+                      ? 'Link Copied'
+                      : lang === 'ar'
+                      ? 'تم نسخ الرابط'
+                      : 'لینک کۆپی کرا'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Link2 className="h-3.5 w-3.5" />
+                  <span>
+                    {lang === 'en'
+                      ? 'Copy Student Link'
+                      : lang === 'ar'
+                      ? 'نسخ رابط الطالب'
+                      : 'کۆپی لینکی خوێندکاران'}
+                  </span>
+                </>
+              )}
             </button>
           )}
           {onOpenStudentMode && (
@@ -1682,9 +1585,24 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
             </button>
           )}
         </div>
-        {cloudNotice && (
-          <div className="text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-lg px-3 py-1.5">
-            {cloudNotice}
+        {manualCopyOpen && shareLookupUrl && (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+            <input
+              type="text"
+              readOnly
+              dir="ltr"
+              value={shareLookupUrl}
+              onFocus={(e) => e.currentTarget.select()}
+              onClick={(e) => e.currentTarget.select()}
+              className="min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-800 select-all focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => setManualCopyOpen(false)}
+              className="rounded-md px-2 py-1 text-xs font-bold text-slate-500 hover:bg-slate-200 cursor-pointer"
+            >
+              ✕
+            </button>
           </div>
         )}
       </section>
