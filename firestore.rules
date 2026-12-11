@@ -1,0 +1,266 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShareId(id) {
+      return id is string && id.size() >= 20 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isLookupOwner(shareId) {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/published_lookups/$(shareId)) &&
+        get(/databases/$(database)/documents/published_lookups/$(shareId)).data.ownerId == request.auth.uid;
+    }
+
+    // Validation Blueprints
+    function isValidSchoolAccount(data, userId) {
+      return data.keys().hasAll(['ownerId', 'shareId', 'schoolName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'shareId', 'schoolName', 'createdAt', 'updatedAt']) &&
+        data.ownerId == userId &&
+        isValidId(data.ownerId) &&
+        isValidShareId(data.shareId) &&
+        data.schoolName is string &&
+        data.schoolName.size() <= 200 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPublishedLookup(data, shareId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'shareId',
+          'schoolName',
+          'examCycle',
+          'academicYear',
+          'studentCount',
+          'placedCount',
+          'batchCount',
+          'hasSchedule',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'shareId',
+          'schoolName',
+          'examCycle',
+          'academicYear',
+          'studentCount',
+          'placedCount',
+          'batchCount',
+          'hasSchedule',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.ownerId) &&
+        data.shareId == shareId &&
+        isValidShareId(data.shareId) &&
+        data.schoolName is string &&
+        data.schoolName.size() >= 1 &&
+        data.schoolName.size() <= 200 &&
+        data.examCycle is string &&
+        data.examCycle.size() <= 120 &&
+        data.academicYear is string &&
+        data.academicYear.size() <= 60 &&
+        data.studentCount is int &&
+        data.studentCount >= 0 &&
+        data.studentCount <= 5000 &&
+        data.placedCount is int &&
+        data.placedCount >= 0 &&
+        data.placedCount <= 5000 &&
+        data.batchCount is int &&
+        data.batchCount >= 0 &&
+        data.batchCount <= 50 &&
+        data.hasSchedule is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPublishedBatch(data, shareId) {
+      return data.keys().hasAll(['ownerId', 'shareId', 'batchIndex', 'items', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'shareId', 'batchIndex', 'items', 'createdAt', 'updatedAt']) &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.ownerId) &&
+        data.shareId == shareId &&
+        isValidShareId(data.shareId) &&
+        data.batchIndex is int &&
+        data.batchIndex >= 0 &&
+        data.batchIndex < 50 &&
+        data.items is list &&
+        data.items.size() <= 100 &&
+        (data.items.size() == 0 || data.items[0] is map) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPublishedSchedule(data, shareId) {
+      return data.keys().hasAll(['ownerId', 'shareId', 'title', 'examTimeBadge', 'cols', 'rows', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'shareId', 'title', 'examTimeBadge', 'cols', 'rows', 'createdAt', 'updatedAt']) &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.ownerId) &&
+        data.shareId == shareId &&
+        isValidShareId(data.shareId) &&
+        data.title is string &&
+        data.title.size() <= 200 &&
+        data.examTimeBadge is string &&
+        data.examTimeBadge.size() <= 120 &&
+        data.cols is list &&
+        data.cols.size() <= 12 &&
+        (data.cols.size() == 0 || data.cols[0] is map) &&
+        data.rows is list &&
+        data.rows.size() <= 31 &&
+        (data.rows.size() == 0 || data.rows[0] is map) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // 1. Private Per-School Account Mapping
+    match /school_accounts/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidSchoolAccount(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidSchoolAccount(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().shareId == existing().shareId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['schoolName', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+    }
+
+    // 2. Published Student Hall Lookups (Isolated by unguessable shareId)
+    match /published_lookups/{shareId} {
+      allow get: if isValidShareId(shareId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() &&
+        isValidShareId(shareId) &&
+        isValidPublishedLookup(incoming(), shareId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidShareId(shareId) &&
+        isValidPublishedLookup(incoming(), shareId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().shareId == existing().shareId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'schoolName',
+          'examCycle',
+          'academicYear',
+          'studentCount',
+          'placedCount',
+          'batchCount',
+          'hasSchedule',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() &&
+        isValidShareId(shareId) &&
+        existing().ownerId == request.auth.uid;
+
+      // 3. Bounded Student Seat Batches (Direct get per batchIndex; list restricted to owner)
+      match /batches/{batchId} {
+        allow get: if isValidShareId(shareId) && isValidId(batchId);
+        allow list: if isValidShareId(shareId) && isLookupOwner(shareId);
+        allow create: if isVerifiedUser() &&
+          isValidShareId(shareId) &&
+          isValidId(batchId) &&
+          isValidPublishedBatch(incoming(), shareId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isLookupOwner(shareId);
+        allow update: if isVerifiedUser() &&
+          isValidShareId(shareId) &&
+          isValidId(batchId) &&
+          isValidPublishedBatch(incoming(), shareId) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().shareId == existing().shareId &&
+          incoming().batchIndex == existing().batchIndex &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['items', 'updatedAt']) &&
+          isLookupOwner(shareId);
+        allow delete: if isVerifiedUser() &&
+          isValidShareId(shareId) &&
+          isValidId(batchId) &&
+          existing().ownerId == request.auth.uid &&
+          isLookupOwner(shareId);
+      }
+
+      // 4. Optional Published Exam Schedule
+      match /schedule/{docId} {
+        allow get: if isValidShareId(shareId) && docId == 'current';
+        allow list: if false;
+        allow create: if isVerifiedUser() &&
+          isValidShareId(shareId) &&
+          docId == 'current' &&
+          isValidPublishedSchedule(incoming(), shareId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isLookupOwner(shareId);
+        allow update: if isVerifiedUser() &&
+          isValidShareId(shareId) &&
+          docId == 'current' &&
+          isValidPublishedSchedule(incoming(), shareId) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().shareId == existing().shareId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'examTimeBadge',
+            'cols',
+            'rows',
+            'updatedAt'
+          ]) &&
+          isLookupOwner(shareId);
+        allow delete: if isVerifiedUser() &&
+          isValidShareId(shareId) &&
+          docId == 'current' &&
+          existing().ownerId == request.auth.uid &&
+          isLookupOwner(shareId);
+      }
+    }
+  }
+}

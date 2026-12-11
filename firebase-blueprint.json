@@ -1,0 +1,207 @@
+{
+  "entities": {
+    "SchoolAccount": {
+      "title": "SchoolAccount",
+      "description": "Maps an authenticated school owner UID to its isolated, unguessable lookup shareId.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shareId": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schoolName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "shareId", "schoolName", "createdAt", "updatedAt"]
+    },
+    "PublishedLookup": {
+      "title": "PublishedLookup",
+      "description": "Isolated school header and summary metadata for a published student hall lookup.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shareId": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schoolName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "examCycle": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "academicYear": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "studentCount": {
+          "type": "number"
+        },
+        "placedCount": {
+          "type": "number"
+        },
+        "batchCount": {
+          "type": "number"
+        },
+        "hasSchedule": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "shareId",
+        "schoolName",
+        "examCycle",
+        "academicYear",
+        "studentCount",
+        "placedCount",
+        "batchCount",
+        "hasSchedule",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublishedStudentBatch": {
+      "title": "PublishedStudentBatch",
+      "description": "Bounded batch of up to 100 student seating records under a school lookup.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shareId": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "batchIndex": {
+          "type": "number"
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list (<= 100) of student seat objects { n, g, b, h, r, c }."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "shareId", "batchIndex", "items", "createdAt", "updatedAt"]
+    },
+    "PublishedExamSchedule": {
+      "title": "PublishedExamSchedule",
+      "description": "Bounded exam schedule document stored under a school lookup.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shareId": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "examTimeBadge": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "cols": {
+          "type": "array",
+          "description": "Bounded list (<= 12) of grade columns."
+        },
+        "rows": {
+          "type": "array",
+          "description": "Bounded list (<= 31) of exam schedule day rows."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "shareId",
+        "title",
+        "examTimeBadge",
+        "cols",
+        "rows",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/school_accounts/{userId}": {
+      "schema": { "$ref": "#/entities/SchoolAccount" },
+      "description": "Private school account configuration owned exclusively by userId."
+    },
+    "/published_lookups/{shareId}": {
+      "schema": { "$ref": "#/entities/PublishedLookup" },
+      "description": "Published school metadata readable by direct shareId get; writable only by ownerId."
+    },
+    "/published_lookups/{shareId}/batches/{batchId}": {
+      "schema": { "$ref": "#/entities/PublishedStudentBatch" },
+      "description": "Bounded student seat batches belonging to the parent published lookup."
+    },
+    "/published_lookups/{shareId}/schedule/{docId}": {
+      "schema": { "$ref": "#/entities/PublishedExamSchedule" },
+      "description": "Exam schedule snapshot belonging to the parent published lookup."
+    }
+  }
+}

@@ -232,14 +232,6 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
     );
   };
 
-  // Precompute cumulative seat offsets for continuous numbering
-  const hallOffsets = new Map<string, number>();
-  let running = 0;
-  for (const h of state.halls) {
-    hallOffsets.set(h.id, running);
-    running += Math.max(1, h.rows) * Math.max(1, h.columns);
-  }
-
   return (
     <div ref={sheetRef} dir={dir} className="space-y-6">
       <style media="print">{`
@@ -264,7 +256,6 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
       {renderHalls.map((hall, pageIdx) => {
         const rows = Math.max(1, hall.rows);
         const cols = Math.max(1, hall.columns);
-        const offset = hallOffsets.get(hall.id) ?? 0;
         const summary = computeHallSummary(hall, state.placements, studentMap);
         const doorPosition: SeatingDoorPosition = hall.doorPosition ?? 'right';
 
@@ -348,51 +339,48 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
 
         let effectiveNameSize: number;
         let effectiveMetaSize: number;
-        let effectiveDeskSize: number;
 
         if (cellLayoutMode === 'ultra') {
           effectiveNameSize =
             Math.round(
               Math.max(
-                5.5,
+                6,
                 Math.min(
-                  10,
+                  16,
                   state.fontSize * paperScale,
-                  estRowH * 0.42,
-                  estColW * 0.1
+                  estRowH * 0.48,
+                  estColW * 0.12
                 )
               ) * 10
             ) / 10;
           effectiveMetaSize =
-            Math.round(Math.max(5, Math.min(8.5, effectiveNameSize - 1.2)) * 10) / 10;
-          effectiveDeskSize =
-            Math.round(Math.max(5, Math.min(8.5, effectiveNameSize - 1.4)) * 10) / 10;
+            Math.round(
+              Math.max(5.5, Math.min(11, effectiveNameSize - 1.5)) * 10
+            ) / 10;
         } else if (cellLayoutMode === 'compact') {
           effectiveNameSize =
             Math.round(
               Math.max(
-                6,
+                6.5,
                 Math.min(
-                  12,
+                  20 * paperScale,
                   state.fontSize * paperScale,
-                  estRowH * 0.28,
-                  estColW * 0.115
+                  estRowH * 0.38,
+                  estColW * 0.14
                 )
               ) * 10
             ) / 10;
           effectiveMetaSize =
-            Math.round(Math.max(5.5, Math.min(9.5, effectiveNameSize - 1.5)) * 10) /
-            10;
-          effectiveDeskSize =
-            Math.round(Math.max(5.5, Math.min(9.5, effectiveNameSize - 1.8)) * 10) /
-            10;
+            Math.round(
+              Math.max(6, Math.min(13 * paperScale, effectiveNameSize - 2)) * 10
+            ) / 10;
         } else {
-          const maxByHeight = Math.max(7.5, estRowH * 0.21);
-          const maxByWidth = Math.max(7.5, estColW * 0.115);
+          const maxByHeight = Math.max(9, estRowH * 0.34);
+          const maxByWidth = Math.max(9, estColW * 0.16);
           effectiveNameSize =
             Math.round(
               Math.max(
-                7.5,
+                8,
                 Math.min(
                   state.fontSize * paperScale + spaciousBoost,
                   maxByHeight,
@@ -401,17 +389,17 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
               ) * 10
             ) / 10;
           effectiveMetaSize =
-            Math.round(Math.max(6.5, effectiveNameSize - 2) * 10) / 10;
-          effectiveDeskSize =
-            Math.round(Math.max(6.5, effectiveNameSize - 2.5) * 10) / 10;
+            Math.round(
+              Math.max(7, Math.min(15 * paperScale, effectiveNameSize - 2.5)) * 10
+            ) / 10;
         }
 
         const effectiveAxisSize =
           Math.round(
             Math.max(
-              6,
+              6.5,
               Math.min(
-                13 * paperScale,
+                13.5 * paperScale,
                 (state.fontSize - 1.5) * paperScale,
                 estColW * 0.14,
                 estRowH * 0.42
@@ -437,7 +425,12 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
             : Math.max(3, Math.min(12, Math.round(6 * paperScale)));
 
         const baseChromeFont =
-          Math.round(Math.max(9.5, (state.fontSize - 1) * paperScale) * 10) / 10;
+          Math.round(
+            Math.max(
+              9.5,
+              Math.min(13.5 * paperScale, (state.fontSize - 1) * paperScale)
+            ) * 10
+          ) / 10;
         const chromeFontSize = isUltraDense
           ? Math.min(baseChromeFont, 9.5)
           : isDense
@@ -678,9 +671,6 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                     const slotIdx = rIdx * cols + cIdx;
                     const stuId = state.placements[makePlacementKey(hall.id, slotIdx)];
                     const stu = stuId ? studentMap.get(stuId) : undefined;
-                    const deskNum = state.continuousDeskNumbering
-                      ? offset + slotIdx + 1
-                      : slotIdx + 1;
                     const isSelected =
                       selectedCell?.hallId === hall.id &&
                       selectedCell?.slotIndex === slotIdx;
@@ -777,98 +767,72 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                         }}
                       >
                         {cellLayoutMode === 'ultra' ? (
-                          <>
-                            <span
-                              className="font-bold tabular-nums leading-none shrink-0"
-                              style={{
-                                fontSize: `${effectiveDeskSize}px`,
-                                color: stageColor
-                                  ? stageColor.accent
-                                  : palette.primary,
-                              }}
-                            >
-                              #{formatNum(deskNum)}
-                            </span>
-                            {stu ? (
-                              <>
-                                <span
-                                  className="font-bold truncate flex-1 text-center leading-none"
-                                  style={{
-                                    fontSize: `${effectiveNameSize}px`,
-                                    color: stageColor
-                                      ? stageColor.text
-                                      : palette.rowText,
-                                  }}
-                                >
-                                  {stu.fullName}
-                                </span>
-                                {stu.grade && (
-                                  <span
-                                    className="font-semibold truncate shrink-0 leading-none opacity-85"
-                                    style={{
-                                      fontSize: `${effectiveMetaSize}px`,
-                                      color: stageColor
-                                        ? stageColor.accent
-                                        : '#334155',
-                                      maxWidth: '28%',
-                                    }}
-                                  >
-                                    {stu.grade}
-                                  </span>
-                                )}
-                                {onRemoveFromCell && (
-                                  <button
-                                    type="button"
-                                    title={copy.removeTitle}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      onRemoveFromCell(hall.id, slotIdx);
-                                    }}
-                                    className="no-print opacity-0 group-hover:opacity-100 rounded p-0 text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
-                                  >
-                                    <X className="h-2.5 w-2.5" />
-                                  </button>
-                                )}
-                              </>
-                            ) : (
+                          stu ? (
+                            <>
                               <span
-                                className="flex-1 text-center text-slate-400 font-medium leading-none truncate"
-                                style={{ fontSize: `${effectiveMetaSize}px` }}
-                              >
-                                {copy.emptyDesk}
-                              </span>
-                            )}
-                          </>
-                        ) : cellLayoutMode === 'compact' ? (
-                          <>
-                            <div className="flex items-center justify-between gap-1 shrink-0 min-w-0">
-                              <span
-                                className="font-bold tabular-nums leading-none shrink-0"
+                                className="font-bold truncate flex-1 text-center leading-none"
                                 style={{
-                                  fontSize: `${effectiveDeskSize}px`,
+                                  fontSize: `${effectiveNameSize}px`,
                                   color: stageColor
-                                    ? stageColor.accent
-                                    : palette.primary,
+                                    ? stageColor.text
+                                    : palette.rowText,
                                 }}
                               >
-                                #{formatNum(deskNum)}
+                                {stu.fullName}
                               </span>
-                              <div className="flex items-center gap-0.5 min-w-0">
-                                {stu && (
-                                  <span
-                                    className="font-semibold truncate leading-none"
-                                    style={{
-                                      fontSize: `${effectiveMetaSize}px`,
-                                      color: stageColor
-                                        ? stageColor.accent
-                                        : '#334155',
-                                    }}
-                                  >
-                                    {stu.grade || '—'}
-                                    {stu.branch ? ` · ${stu.branch}` : ''}
-                                  </span>
-                                )}
-                                {stu && onRemoveFromCell && (
+                              {stu.grade && (
+                                <span
+                                  className="font-semibold truncate shrink-0 leading-none opacity-85"
+                                  style={{
+                                    fontSize: `${effectiveMetaSize}px`,
+                                    color: stageColor
+                                      ? stageColor.accent
+                                      : '#334155',
+                                    maxWidth: '30%',
+                                  }}
+                                >
+                                  {stu.grade}
+                                </span>
+                              )}
+                              {onRemoveFromCell && (
+                                <button
+                                  type="button"
+                                  title={copy.removeTitle}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onRemoveFromCell(hall.id, slotIdx);
+                                  }}
+                                  className="no-print opacity-0 group-hover:opacity-100 rounded p-0 text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+                                >
+                                  <X className="h-2.5 w-2.5" />
+                                </button>
+                              )}
+                            </>
+                          ) : (
+                            <span
+                              className="flex-1 text-center text-slate-400 font-medium leading-none truncate"
+                              style={{ fontSize: `${effectiveMetaSize}px` }}
+                            >
+                              {copy.emptyDesk}
+                            </span>
+                          )
+                        ) : cellLayoutMode === 'compact' ? (
+                          stu ? (
+                            <>
+                              <div className="flex items-center justify-between gap-1 shrink-0 min-w-0">
+                                <span
+                                  className="font-semibold truncate leading-none"
+                                  style={{
+                                    fontSize: `${effectiveMetaSize}px`,
+                                    color: stageColor
+                                      ? stageColor.accent
+                                      : '#334155',
+                                  }}
+                                >
+                                  {stu.grade || '—'}
+                                  {stu.branch ? ` · ${stu.branch}` : ''}
+                                </span>
+                                {onRemoveFromCell && (
                                   <button
                                     type="button"
                                     title={copy.removeTitle}
@@ -882,8 +846,6 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                                   </button>
                                 )}
                               </div>
-                            </div>
-                            {stu ? (
                               <div
                                 className="my-auto font-bold text-center truncate leading-tight"
                                 style={{
@@ -895,45 +857,30 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                               >
                                 {stu.fullName}
                               </div>
-                            ) : (
-                              <div
-                                className="my-auto text-center text-slate-400 font-medium leading-none"
-                                style={{ fontSize: `${effectiveMetaSize}px` }}
-                              >
-                                {copy.emptyDesk}
-                              </div>
-                            )}
-                          </>
+                            </>
+                          ) : (
+                            <div
+                              className="my-auto text-center text-slate-400 font-medium leading-none"
+                              style={{ fontSize: `${effectiveMetaSize}px` }}
+                            >
+                              {copy.emptyDesk}
+                            </div>
+                          )
                         ) : (
                           <>
-                            {/* Top row: Desk # + quick remove button */}
-                            <div className="flex items-center justify-between gap-1 shrink-0">
-                              <span
-                                className="font-bold tabular-nums leading-none"
-                                style={{
-                                  fontSize: `${effectiveDeskSize}px`,
-                                  color: stageColor
-                                    ? stageColor.accent
-                                    : palette.primary,
+                            {stu && onRemoveFromCell && (
+                              <button
+                                type="button"
+                                title={copy.removeTitle}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onRemoveFromCell(hall.id, slotIdx);
                                 }}
+                                className="no-print absolute top-1 left-1 opacity-60 group-hover:opacity-100 rounded p-0.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
                               >
-                                {copy.deskWord} #{formatNum(deskNum)}
-                              </span>
-
-                              {stu && onRemoveFromCell && (
-                                <button
-                                  type="button"
-                                  title={copy.removeTitle}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onRemoveFromCell(hall.id, slotIdx);
-                                  }}
-                                  className="no-print opacity-70 group-hover:opacity-100 rounded p-0.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
-                                >
-                                  <X className="h-3 w-3" />
-                                </button>
-                              )}
-                            </div>
+                                <X className="h-3 w-3" />
+                              </button>
+                            )}
 
                             {/* Cell Body: Student Name, Grade & Branch */}
                             {stu ? (

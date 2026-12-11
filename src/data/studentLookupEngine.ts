@@ -262,3 +262,317 @@ export function formatKurdishDateDisplay(dateStr: string): string {
   if (!dateStr) return '—';
   return formatDigits(dateStr.replace(/-/g, '/'), 'ckb');
 }
+
+interface CompactSharePayloadV1 {
+  v: 1;
+  s: string; // schoolName
+  c: string; // examCycle
+  y: string; // academicYear
+  h: string[]; // unique hall names
+  g: string[]; // unique grades
+  b: string[]; // unique branches
+  // [fullName, gradeIdx, branchIdx, hallIdx, row, column]
+  u: Array<[string, number, number, number, number, number]>;
+  t?: {
+    t: string; // title
+    b: string; // examTimeBadge
+    c: Array<[string, string]>; // [colId, colLabel]
+    r: Array<[string, string, string[]]>; // [dayName, date, subjects]
+  };
+}
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode.apply(null, Array.from(slice));
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64UrlToBytes(str: string): Uint8Array {
+  const padded =
+    str.replace(/-/g, '+').replace(/_/g, '/') +
+    '==='.slice((str.length + 3) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function compressUtf8(text: string): Promise<string> {
+  const rawBytes = new TextEncoder().encode(text);
+  if (typeof CompressionStream !== 'undefined') {
+    try {
+      const cs = new CompressionStream('deflate-raw');
+      const writer = cs.writable.getWriter();
+      await writer.write(rawBytes);
+      await writer.close();
+      const compressed = new Uint8Array(await new Response(cs.readable).arrayBuffer());
+      return `z1.${bytesToBase64Url(compressed)}`;
+    } catch {
+      // Fallback to raw UTF-8 base64url if stream fails
+    }
+  }
+  return `u1.${bytesToBase64Url(rawBytes)}`;
+}
+
+async function decompressUtf8(token: string): Promise<string> {
+  if (token.startsWith('z1.')) {
+    const bytes = base64UrlToBytes(token.slice(3));
+    if (typeof DecompressionStream === 'undefined') {
+      throw new Error('DecompressionStream unavailable');
+    }
+    const ds = new DecompressionStream('deflate-raw');
+    const writer = ds.writable.getWriter();
+    await writer.write(new Uint8Array(bytes));
+    await writer.close();
+    const out = await new Response(ds.readable).arrayBuffer();
+    return new TextDecoder().decode(out);
+  }
+  if (token.startsWith('u1.')) {
+    const bytes = base64UrlToBytes(token.slice(3));
+    return new TextDecoder().decode(bytes);
+  }
+  throw new Error('Unsupported share token format');
+}
+
+function getOrInsertIndex(list: string[], map: Map<string, number>, val: string): number {
+  if (!val) return -1;
+  const existing = map.get(val);
+  if (existing !== undefined) return existing;
+  const idx = list.length;
+  list.push(val);
+  map.set(val, idx);
+  return idx;
+}
+
+export async function encodeCompactShareToken(
+  seating: PublishedSeatingData,
+  schedule?: PublishedScheduleData
+): Promise<string> {
+  const halls: string[] = [];
+  const hallMap = new Map<string, number>();
+  const grades: string[] = [];
+  const gradeMap = new Map<string, number>();
+  const branches: string[] = [];
+  const branchMap = new Map<string, number>();
+
+  const users: CompactSharePayloadV1['u'] = seating.records.map((rec) => {
+    const gradeIdx = getOrInsertIndex(grades, gradeMap, rec.grade || '');
+    const branchIdx = getOrInsertIndex(branches, branchMap, rec.branch || '');
+    const hallIdx =
+      rec.isPlaced && rec.hallName
+        ? getOrInsertIndex(halls, hallMap, rec.hallName)
+        : -1;
+    const row = rec.isPlaced && typeof rec.row === 'number' ? rec.row : 0;
+    const column = rec.isPlaced && typeof rec.column === 'number' ? rec.column : 0;
+    return [rec.fullName, gradeIdx, branchIdx, hallIdx, row, column];
+  });
+
+  const payload: CompactSharePayloadV1 = {
+    v: 1,
+    s: seating.schoolName,
+    c: seating.examCycle,
+    y: seating.academicYear,
+    h: halls,
+    g: grades,
+    b: branches,
+    u: users,
+  };
+
+  if (schedule && schedule.hasSchedule && schedule.rows.length > 0 && schedule.gradeColumns.length > 0) {
+    payload.t = {
+      t: schedule.title,
+      b: schedule.examTimeBadge,
+      c: schedule.gradeColumns.map((col) => [col.id, col.label]),
+      r: schedule.rows.map((row) => [
+        row.dayName,
+        row.date,
+        schedule.gradeColumns.map((col) => row.subjects[col.id] || ''),
+      ]),
+    };
+  }
+
+  return compressUtf8(JSON.stringify(payload));
+}
+
+export async function decodeCompactShareToken(
+  token: string
+): Promise<{ seating: PublishedSeatingData; schedule: PublishedScheduleData } | null> {
+  if (!token) return null;
+  try {
+    const json = await decompressUtf8(token.trim());
+    const data = JSON.parse(json) as Partial<CompactSharePayloadV1>;
+    if (!data || data.v !== 1 || !Array.isArray(data.u)) return null;
+
+    const defaults = LOCALIZED_DEFAULTS.ckb;
+    const halls = Array.isArray(data.h) ? data.h : [];
+    const grades = Array.isArray(data.g) ? data.g : [];
+    const branches = Array.isArray(data.b) ? data.b : [];
+
+    let placedCount = 0;
+    const records: StudentLookupRecord[] = data.u.map((item, idx) => {
+      const fullName = typeof item[0] === 'string' ? item[0] : '';
+      const gradeIdx = typeof item[1] === 'number' ? item[1] : -1;
+      const branchIdx = typeof item[2] === 'number' ? item[2] : -1;
+      const hallIdx = typeof item[3] === 'number' ? item[3] : -1;
+      const row = typeof item[4] === 'number' ? item[4] : 0;
+      const column = typeof item[5] === 'number' ? item[5] : 0;
+
+      const hallName = hallIdx >= 0 ? halls[hallIdx] : undefined;
+      const isPlaced = Boolean(hallName && row > 0 && column > 0);
+      if (isPlaced) placedCount += 1;
+
+      return {
+        id: `shared_stu_${idx}`,
+        fullName,
+        normalizedName: normalizeKurdishSearchText(fullName),
+        grade: gradeIdx >= 0 ? grades[gradeIdx] || '' : '',
+        branch: branchIdx >= 0 ? branches[branchIdx] || '' : '',
+        isPlaced,
+        hallId: hallIdx >= 0 ? `shared_hall_${hallIdx}` : undefined,
+        hallName,
+        row: isPlaced ? row : undefined,
+        column: isPlaced ? column : undefined,
+      };
+    });
+
+    // If opened on the same browser that has the school logo cached, display it cleanly
+    let localLogo: string | null = null;
+    let localShowLogo = false;
+    try {
+      const localSeating = loadPublishedSeatingData();
+      if (
+        localSeating.showLogo &&
+        localSeating.logoDataUrl &&
+        localSeating.schoolName === (data.s || defaults.schoolName)
+      ) {
+        localLogo = localSeating.logoDataUrl;
+        localShowLogo = true;
+      }
+    } catch {
+      // ignore local logo lookup issues
+    }
+
+    const seating: PublishedSeatingData = {
+      hasStudents: records.length > 0,
+      hasPlacements: placedCount > 0,
+      schoolName: (typeof data.s === 'string' && data.s.trim()) || defaults.schoolName,
+      directorate: defaults.directorate,
+      examCycle: (typeof data.c === 'string' && data.c.trim()) || defaults.examCycle,
+      academicYear: (typeof data.y === 'string' && data.y.trim()) || defaults.academicYear,
+      logoDataUrl: localLogo,
+      showLogo: localShowLogo,
+      records,
+    };
+
+    let schedule: PublishedScheduleData = {
+      hasSchedule: false,
+      title: '',
+      examTimeBadge: '',
+      gradeColumns: [],
+      rows: [],
+    };
+
+    if (data.t && Array.isArray(data.t.c) && Array.isArray(data.t.r)) {
+      const gradeColumns: GradeColumn[] = data.t.c.map(([id, label], cIdx) => ({
+        id: String(id || `col_${cIdx}`),
+        label: String(label || ''),
+      }));
+      const rows: ExamScheduleRow[] = data.t.r.map(([dayName, date, subjectsArr], rIdx) => {
+        const subjects: Record<string, string> = {};
+        gradeColumns.forEach((col, cIdx) => {
+          const val = Array.isArray(subjectsArr) ? subjectsArr[cIdx] : '';
+          if (val) subjects[col.id] = String(val);
+        });
+        return {
+          id: `shared_row_${rIdx}`,
+          dayName: String(dayName || ''),
+          date: String(date || ''),
+          subjects,
+          optionalNote: '',
+          isOff: false,
+        };
+      });
+      schedule = {
+        hasSchedule: rows.length > 0 && gradeColumns.length > 0,
+        title: String(data.t.t || defaults.scheduleTitle),
+        examTimeBadge: String(data.t.b || ''),
+        gradeColumns,
+        rows,
+      };
+    }
+
+    return { seating, schedule };
+  } catch {
+    return null;
+  }
+}
+
+export function extractShareTokenFromLocation(): string | null {
+  if (typeof window === 'undefined') return null;
+  const rawHash = window.location.hash.replace(/^#/, '');
+  if (rawHash) {
+    if (rawHash.startsWith('z1.') || rawHash.startsWith('u1.')) {
+      return rawHash;
+    }
+    const hashParams = new URLSearchParams(rawHash);
+    const fromHash = hashParams.get('d');
+    if (fromHash) return fromHash;
+  }
+  const searchParams = new URLSearchParams(window.location.search);
+  const fromSearch = searchParams.get('d');
+  return fromSearch || null;
+}
+
+export async function buildShareableStudentLookupUrl(
+  seatingOverride?: PublishedSeatingData,
+  scheduleOverride?: PublishedScheduleData
+): Promise<string> {
+  const seating = seatingOverride ?? loadPublishedSeatingData();
+  const schedule = scheduleOverride ?? loadPublishedExamSchedule();
+  const baseUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${window.location.pathname}?student=1`
+      : '?student=1';
+
+  if (!seating.hasStudents && !seating.hasPlacements) {
+    return baseUrl;
+  }
+
+  const token = await encodeCompactShareToken(seating, schedule);
+  return `${baseUrl}#d=${token}`;
+}
+
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback below
+  }
+
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    textarea.style.pointerEvents = 'none';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    textarea.setSelectionRange(0, textarea.value.length);
+    const copied = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return copied;
+  } catch {
+    return false;
+  }
+}

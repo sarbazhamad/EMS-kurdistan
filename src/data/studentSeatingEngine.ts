@@ -402,7 +402,7 @@ export function normalizeStudentSeatingState(
     printTheme: theme,
     paperSize: obj.paperSize === 'a3' ? 'a3' : 'a4',
     orientation: obj.orientation === 'portrait' ? 'portrait' : 'landscape',
-    fontSize: Math.max(9, Math.min(16, Number(obj.fontSize) || 11.5)),
+    fontSize: Math.max(9, Math.min(20, Number(obj.fontSize) || 11.5)),
     fontFamily: obj.fontFamily,
     cellPadding: Math.max(4, Math.min(18, Number(obj.cellPadding) || 8)),
     header: {

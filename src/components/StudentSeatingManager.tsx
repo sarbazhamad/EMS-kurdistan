@@ -1,14 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Check,
   ChevronDown,
   ChevronUp,
+  CloudUpload,
   DoorOpen,
   Download,
   FileDown,
   FileJson,
   FileSpreadsheet,
   Image as ImageIcon,
+  Link2,
   ListOrdered,
+  LogOut,
   Minus,
   Palette,
   Plus,
@@ -22,8 +26,21 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { getPresetFormPalette } from '../data/examFormsData';
+import {
+  buildCloudShareUrl,
+  getCachedShareIdForUser,
+  getExistingSchoolShareId,
+  publishSchoolLookupToCloud,
+} from '../data/firebaseLookupService';
+import {
+  buildShareableStudentLookupUrl,
+  copyTextToClipboard,
+  loadPublishedExamSchedule,
+  loadPublishedSeatingData,
+} from '../data/studentLookupEngine';
 import {
   createDefaultSeatingColors,
   createInitialStudentSeatingState,
@@ -647,6 +664,7 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
   onOpenStudentMode,
 }) => {
   const { lang, dir, formatNum } = useLanguage();
+  const { user, authBusy, signInWithGoogle, signOutUser } = useAuth();
   const copy = COPY[lang];
 
   const [state, setState] = useState<StudentSeatingState>(() => {
@@ -707,6 +725,11 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
   const [isExportingPng, setIsExportingPng] = useState(false);
   const [previewScale, setPreviewScale] = useState(1);
   const [sheetNaturalHeight, setSheetNaturalHeight] = useState(0);
+  const [shareLookupUrl, setShareLookupUrl] = useState('');
+  const [cloudShareId, setCloudShareId] = useState<string | null>(null);
+  const [isPublishingCloud, setIsPublishingCloud] = useState(false);
+  const [cloudNotice, setCloudNotice] = useState<string | null>(null);
+  const [copiedStudentLink, setCopiedStudentLink] = useState(false);
 
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const previewFrameRef = useRef<HTMLDivElement | null>(null);
@@ -761,7 +784,127 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
     } catch {
       // ignore quota errors
     }
-  }, [state]);
+    let cancelled = false;
+    if (user && cloudShareId) {
+      setShareLookupUrl(buildCloudShareUrl(cloudShareId));
+    } else {
+      void buildShareableStudentLookupUrl().then((url) => {
+        if (!cancelled) setShareLookupUrl(url);
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [state, user, cloudShareId]);
+
+  useEffect(() => {
+    if (!user) {
+      setCloudShareId(null);
+      return;
+    }
+    const cached = getCachedShareIdForUser(user.uid);
+    if (cached) setCloudShareId(cached);
+
+    let cancelled = false;
+    void getExistingSchoolShareId(user)
+      .then((id) => {
+        if (!cancelled && id) setCloudShareId(id);
+      })
+      .catch(() => {
+        // account doc not created yet
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (!copiedStudentLink) return;
+    const tId = window.setTimeout(() => setCopiedStudentLink(false), 2800);
+    return () => window.clearTimeout(tId);
+  }, [copiedStudentLink]);
+
+  useEffect(() => {
+    if (!cloudNotice) return;
+    const tId = window.setTimeout(() => setCloudNotice(null), 4500);
+    return () => window.clearTimeout(tId);
+  }, [cloudNotice]);
+
+  const handleCopyStudentLink = async () => {
+    const url =
+      (user && cloudShareId ? buildCloudShareUrl(cloudShareId) : shareLookupUrl) ||
+      (await buildShareableStudentLookupUrl());
+    if (!shareLookupUrl) setShareLookupUrl(url);
+    const ok = await copyTextToClipboard(url);
+    if (ok) {
+      setCopiedStudentLink(true);
+    } else if (onOpenStudentMode) {
+      onOpenStudentMode();
+    }
+
+    if (user && Object.keys(state.placements).length > 0) {
+      void publishSchoolLookupToCloud(
+        user,
+        loadPublishedSeatingData(),
+        loadPublishedExamSchedule()
+      )
+        .then(({ shareId, shareUrl }) => {
+          setCloudShareId(shareId);
+          setShareLookupUrl(shareUrl);
+        })
+        .catch(() => {
+          // ignore background refresh error
+        });
+    }
+  };
+
+  const handlePublishCloudLink = async () => {
+    setCloudNotice(null);
+    setIsPublishingCloud(true);
+    try {
+      const signedUser = user ?? (await signInWithGoogle());
+      if (!signedUser) {
+        setIsPublishingCloud(false);
+        return;
+      }
+      const { shareId, shareUrl } = await publishSchoolLookupToCloud(
+        signedUser,
+        loadPublishedSeatingData(),
+        loadPublishedExamSchedule()
+      );
+      setCloudShareId(shareId);
+      setShareLookupUrl(shareUrl);
+      const ok = await copyTextToClipboard(shareUrl);
+      if (ok) {
+        setCopiedStudentLink(true);
+        setCloudNotice(
+          lang === 'en'
+            ? 'Published to your school space and link copied.'
+            : lang === 'ar'
+            ? 'تم النشر في مساحة مدرستك ونسخ الرابط.'
+            : 'لە فایەربەیس بۆ خوێندنگاکەت بڵاوکرایەوە و لینکەکە کۆپی کرا.'
+        );
+      } else {
+        setCloudNotice(
+          lang === 'en'
+            ? 'Published to your school space. Tap Copy Link.'
+            : lang === 'ar'
+            ? 'تم النشر. اضغط على نسخ الرابط.'
+            : 'بڵاوکرایەوە — ئێستا کرتە لە «کۆپی لینکی خوێندکاران» بکە.'
+        );
+      }
+    } catch {
+      setCloudNotice(
+        lang === 'en'
+          ? 'Could not publish to Firebase. Please retry.'
+          : lang === 'ar'
+          ? 'تعذر النشر على فايربيس، يرجى المحاولة مرة أخرى.'
+          : 'بڵاوکردنەوە لە فایەربەیس سەرکەوتوو نەبوو، دووبارە هەوڵبدەرەوە.'
+      );
+    } finally {
+      setIsPublishingCloud(false);
+    }
+  };
 
   useEffect(() => {
     if (!modalCell && !swapCell) return;
@@ -1446,6 +1589,82 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
           <span>
             {copy.capacityLabel}: <strong className="text-indigo-700">{formatNum(totalCapacity)}</strong>
           </span>
+          {Object.keys(state.placements).length > 0 && (
+            <>
+              <button
+                type="button"
+                disabled={isPublishingCloud || authBusy}
+                onClick={handlePublishCloudLink}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#0f1e38] px-2.5 py-1 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              >
+                <CloudUpload className="h-3.5 w-3.5" />
+                <span>
+                  {isPublishingCloud || authBusy
+                    ? lang === 'en'
+                      ? 'Publishing...'
+                      : lang === 'ar'
+                      ? 'جاري النشر...'
+                      : 'بڵاوکردنەوە...'
+                    : user
+                    ? lang === 'en'
+                      ? 'Publish & Copy Cloud Link'
+                      : lang === 'ar'
+                      ? 'نشر ونسخ رابط فايربيس'
+                      : 'بڵاوکردنەوە لە فایەربەیس و کۆپی لینک'
+                    : lang === 'en'
+                    ? 'Firebase Short Link'
+                    : lang === 'ar'
+                    ? 'نشر على فايربيس'
+                    : 'فایەربەیس (لینکی سەربەخۆ)'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCopyStudentLink}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                  copiedStudentLink
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                    : 'border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-100'
+                }`}
+              >
+                {copiedStudentLink ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" />
+                    <span>
+                      {lang === 'en'
+                        ? 'Link Copied'
+                        : lang === 'ar'
+                        ? 'تم نسخ الرابط'
+                        : 'لینک کۆپی کرا'}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Link2 className="h-3.5 w-3.5" />
+                    <span>
+                      {lang === 'en'
+                        ? 'Copy Student Link'
+                        : lang === 'ar'
+                        ? 'نسخ رابط الطالب'
+                        : 'کۆپی لینکی خوێندکاران'}
+                    </span>
+                  </>
+                )}
+              </button>
+            </>
+          )}
+          {user && (
+            <button
+              type="button"
+              onClick={() => void signOutUser()}
+              title={user.email || ''}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <LogOut className="h-3 w-3" />
+              <span>{user.email ? user.email.split('@')[0] : 'Sign out'}</span>
+            </button>
+          )}
           {onOpenStudentMode && (
             <button
               type="button"
@@ -1463,6 +1682,11 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
             </button>
           )}
         </div>
+        {cloudNotice && (
+          <div className="text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-lg px-3 py-1.5">
+            {cloudNotice}
+          </div>
+        )}
       </section>
 
       {/* Main 2-Column Simple Workspace */}
@@ -2146,7 +2370,7 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
                     <input
                       type="range"
                       min={9}
-                      max={16}
+                      max={20}
                       step={0.5}
                       value={state.fontSize}
                       onChange={(e) =>
@@ -2177,20 +2401,6 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
                     />
                   </div>
                 </div>
-
-                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={state.continuousDeskNumbering}
-                    onChange={(e) =>
-                      setState((prev) => ({
-                        ...prev,
-                        continuousDeskNumbering: e.target.checked,
-                      }))
-                    }
-                  />
-                  <span>{copy.continuousNumberingLabel}</span>
-                </label>
 
                 <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
                   <input

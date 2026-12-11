@@ -1,7 +1,32 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, ChevronDown, ChevronUp, MapPin, Search, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CalendarDays,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  CloudUpload,
+  Copy,
+  Link2,
+  LogOut,
+  MapPin,
+  Search,
+  X,
+} from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
+import {
+  buildCloudShareUrl,
+  extractCloudShareIdFromLocation,
+  getCachedShareIdForUser,
+  getExistingSchoolShareId,
+  loadCloudLookupByShareId,
+  publishSchoolLookupToCloud,
+} from '../data/firebaseLookupService';
 import { localizeBuiltInText } from '../i18n/translations';
 import {
+  buildShareableStudentLookupUrl,
+  copyTextToClipboard,
+  decodeCompactShareToken,
+  extractShareTokenFromLocation,
   formatKurdishDateDisplay,
   formatKurdishNumber,
   loadPublishedExamSchedule,
@@ -14,29 +39,253 @@ import {
 const MAX_VISIBLE_RESULTS = 15;
 
 export const StudentHallLookup: React.FC = () => {
+  const { user, authBusy, authError, signInWithGoogle, signOutUser, clearAuthError } =
+    useAuth();
+
   const [seating, setSeating] = useState<PublishedSeatingData>(() =>
     loadPublishedSeatingData()
   );
   const [scheduleData, setScheduleData] = useState<PublishedScheduleData>(() =>
     loadPublishedExamSchedule()
   );
+  const [urlCloudShareId, setUrlCloudShareId] = useState<string | null>(() =>
+    extractCloudShareIdFromLocation()
+  );
+  const [ownerCloudShareId, setOwnerCloudShareId] = useState<string | null>(null);
+  const [isLoadingRemote, setIsLoadingRemote] = useState<boolean>(() =>
+    Boolean(extractCloudShareIdFromLocation() || extractShareTokenFromLocation())
+  );
+  const [isPublishingCloud, setIsPublishingCloud] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
+  const [shareUrl, setShareUrl] = useState<string>('');
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'manual'>('idle');
+  const manualInputRef = useRef<HTMLInputElement | null>(null);
+
   const [query, setQuery] = useState('');
   const [logoError, setLogoError] = useState(false);
   const [showSchedule, setShowSchedule] = useState(false);
   const [selectedGradeColId, setSelectedGradeColId] = useState<string>('__all__');
 
   useEffect(() => {
-    const refresh = () => {
+    let active = true;
+
+    const loadActiveData = async () => {
+      const cloudId = extractCloudShareIdFromLocation();
+      if (active) setUrlCloudShareId(cloudId);
+
+      if (cloudId) {
+        if (active) setIsLoadingRemote(true);
+        try {
+          const cloudData = await loadCloudLookupByShareId(cloudId);
+          if (!active) return;
+          if (cloudData) {
+            setSeating(cloudData.seating);
+            setScheduleData(cloudData.schedule);
+          } else {
+            setSeating({
+              ...loadPublishedSeatingData(),
+              hasStudents: false,
+              hasPlacements: false,
+              records: [],
+            });
+            setScheduleData({
+              hasSchedule: false,
+              title: '',
+              examTimeBadge: '',
+              gradeColumns: [],
+              rows: [],
+            });
+          }
+        } catch {
+          if (!active) return;
+        } finally {
+          if (active) setIsLoadingRemote(false);
+        }
+        return;
+      }
+
+      const token = extractShareTokenFromLocation();
+      if (token) {
+        if (active) setIsLoadingRemote(true);
+        const decoded = await decodeCompactShareToken(token);
+        if (!active) return;
+        if (decoded) {
+          setSeating(decoded.seating);
+          setScheduleData(decoded.schedule);
+          setIsLoadingRemote(false);
+          return;
+        }
+      }
+
+      if (!active) return;
       setSeating(loadPublishedSeatingData());
       setScheduleData(loadPublishedExamSchedule());
+      setIsLoadingRemote(false);
     };
-    window.addEventListener('storage', refresh);
-    window.addEventListener('focus', refresh);
+
+    void loadActiveData();
+
+    const onRefresh = () => {
+      void loadActiveData();
+    };
+    window.addEventListener('hashchange', onRefresh);
+    window.addEventListener('popstate', onRefresh);
+    window.addEventListener('storage', onRefresh);
+    window.addEventListener('focus', onRefresh);
     return () => {
-      window.removeEventListener('storage', refresh);
-      window.removeEventListener('focus', refresh);
+      active = false;
+      window.removeEventListener('hashchange', onRefresh);
+      window.removeEventListener('popstate', onRefresh);
+      window.removeEventListener('storage', onRefresh);
+      window.removeEventListener('focus', onRefresh);
     };
   }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setOwnerCloudShareId(null);
+      return;
+    }
+    const cached = getCachedShareIdForUser(user.uid);
+    if (cached) setOwnerCloudShareId(cached);
+
+    let cancelled = false;
+    void getExistingSchoolShareId(user)
+      .then((id) => {
+        if (!cancelled && id) setOwnerCloudShareId(id);
+      })
+      .catch(() => {
+        // ignore read error if account doesn't exist yet
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const prepareShareLink = async () => {
+      if (urlCloudShareId) {
+        if (!cancelled) setShareUrl(buildCloudShareUrl(urlCloudShareId));
+        return;
+      }
+      if (user && ownerCloudShareId) {
+        if (!cancelled) setShareUrl(buildCloudShareUrl(ownerCloudShareId));
+        return;
+      }
+      if (!seating.hasPlacements && !seating.hasStudents) {
+        if (!cancelled) setShareUrl('');
+        return;
+      }
+      const nextUrl = await buildShareableStudentLookupUrl(seating, scheduleData);
+      if (cancelled) return;
+      setShareUrl(nextUrl);
+
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        const inStandalone =
+          params.has('student') || params.get('mode') === 'student';
+        if (inStandalone && !extractShareTokenFromLocation() && nextUrl.includes('#d=')) {
+          try {
+            window.history.replaceState(null, '', nextUrl);
+          } catch {
+            // ignore history restrictions
+          }
+        }
+      }
+    };
+
+    void prepareShareLink();
+    return () => {
+      cancelled = true;
+    };
+  }, [urlCloudShareId, user, ownerCloudShareId, seating, scheduleData]);
+
+  useEffect(() => {
+    if (copyStatus !== 'copied') return;
+    const timer = window.setTimeout(() => setCopyStatus('idle'), 3200);
+    return () => window.clearTimeout(timer);
+  }, [copyStatus]);
+
+  const handleCopyLink = async () => {
+    setPublishError(null);
+    const activeShareId = urlCloudShareId || ownerCloudShareId;
+    const immediateUrl = activeShareId
+      ? buildCloudShareUrl(activeShareId)
+      : shareUrl || (await buildShareableStudentLookupUrl(seating, scheduleData));
+
+    if (!shareUrl) setShareUrl(immediateUrl);
+
+    const ok = await copyTextToClipboard(immediateUrl);
+    if (ok) {
+      setCopyStatus('copied');
+    } else {
+      setCopyStatus('manual');
+      window.setTimeout(() => {
+        manualInputRef.current?.focus();
+        manualInputRef.current?.select();
+      }, 30);
+    }
+
+    // If the school owner is signed in on their device, ensure latest local data is synced in background
+    if (!urlCloudShareId && user && (seating.hasPlacements || seating.hasStudents)) {
+      void publishSchoolLookupToCloud(user, seating, scheduleData)
+        .then(({ shareId, shareUrl: nextCloudUrl }) => {
+          setOwnerCloudShareId(shareId);
+          setShareUrl(nextCloudUrl);
+        })
+        .catch(() => {
+          // error surfaced if explicit publish is clicked
+        });
+    }
+  };
+
+  const handlePublishToFirebaseAndCopy = async () => {
+    setPublishError(null);
+    clearAuthError();
+    setIsPublishingCloud(true);
+    try {
+      const signedUser = user ?? (await signInWithGoogle());
+      if (!signedUser) {
+        setIsPublishingCloud(false);
+        return;
+      }
+      const { shareId, shareUrl: cloudUrl } = await publishSchoolLookupToCloud(
+        signedUser,
+        seating,
+        scheduleData
+      );
+      setOwnerCloudShareId(shareId);
+      setShareUrl(cloudUrl);
+
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        if (params.has('student') || params.get('mode') === 'student') {
+          try {
+            window.history.replaceState(null, '', cloudUrl);
+          } catch {
+            // ignore
+          }
+        }
+      }
+
+      const ok = await copyTextToClipboard(cloudUrl);
+      if (ok) {
+        setCopyStatus('copied');
+      } else {
+        setCopyStatus('manual');
+        window.setTimeout(() => {
+          manualInputRef.current?.focus();
+          manualInputRef.current?.select();
+        }, 30);
+      }
+    } catch {
+      setPublishError('بڵاوکردنەوە لە فایەربەیس سەرکەوتوو نەبوو، دووبارە هەوڵبدەرەوە.');
+    } finally {
+      setIsPublishingCloud(false);
+    }
+  };
 
   useEffect(() => {
     if (
@@ -101,11 +350,111 @@ export const StudentHallLookup: React.FC = () => {
           <p className="text-base sm:text-lg font-bold text-slate-800 pt-1">
             دۆزینەوەی هۆڵ و شوێنی تاقیکردنەوە
           </p>
+
+          {(seating.hasPlacements || seating.hasStudents) && (
+            <div className="pt-2 flex flex-col items-center gap-2">
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {!urlCloudShareId && (
+                  <button
+                    type="button"
+                    disabled={isPublishingCloud || authBusy}
+                    onClick={handlePublishToFirebaseAndCopy}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#0f1e38] px-4 py-2 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap shadow-xs"
+                  >
+                    <CloudUpload className="h-4 w-4 shrink-0" />
+                    <span>
+                      {isPublishingCloud || authBusy
+                        ? 'بڵاوکردنەوە...'
+                        : user
+                        ? 'بڵاوکردنەوە و کۆپیکردنی لینک'
+                        : 'بڵاوکردنەوە لە فایەربەیس (لینکی سەربەخۆ)'}
+                    </span>
+                  </button>
+                )}
+
+                {(urlCloudShareId || !user || ownerCloudShareId) && (
+                  <button
+                    type="button"
+                    onClick={handleCopyLink}
+                    className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-4 py-2 text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                      copyStatus === 'copied'
+                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                        : 'border-teal-300 bg-white text-[#0f1e38] hover:bg-teal-50 shadow-xs'
+                    }`}
+                  >
+                    {copyStatus === 'copied' ? (
+                      <>
+                        <Check className="h-4 w-4 text-emerald-600 shrink-0" />
+                        <span>لینکەکە کۆپی کرا — ئامادەیە بۆ ناردن</span>
+                      </>
+                    ) : (
+                      <>
+                        <Link2 className="h-4 w-4 text-teal-700 shrink-0" />
+                        <span>کۆپی لینکی خوێندکاران</span>
+                      </>
+                    )}
+                  </button>
+                )}
+
+                {!urlCloudShareId && user && (
+                  <button
+                    type="button"
+                    onClick={() => void signOutUser()}
+                    title={user.email || ''}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer whitespace-nowrap"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>{user.email || 'چوونەدەرەوە'}</span>
+                  </button>
+                )}
+              </div>
+
+              {(publishError || authError) && (
+                <p className="text-xs font-semibold text-rose-700">
+                  {publishError || authError}
+                </p>
+              )}
+
+              {copyStatus === 'manual' && shareUrl && (
+                <div className="w-full max-w-md rounded-xl border border-slate-300 bg-white p-2.5 shadow-xs space-y-1.5 text-right">
+                  <p className="text-xs font-semibold text-slate-600">
+                    ئەم لینکە هەڵبژێرە و کۆپی بکە:
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={manualInputRef}
+                      type="text"
+                      readOnly
+                      dir="ltr"
+                      value={shareUrl}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onClick={(e) => e.currentTarget.select()}
+                      className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-800 select-all focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleCopyLink}
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[#0f1e38] px-3 py-1.5 text-xs font-bold text-white cursor-pointer shrink-0"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>کۆپی</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </header>
 
         {/* Main Student Search Area */}
         <section aria-label="گەڕانی خوێندکار" className="space-y-5">
-          {!seating.hasPlacements ? (
+          {isLoadingRemote ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xs">
+              <p className="text-sm font-bold text-slate-700">
+                بارکردنی خشتەی هۆڵەکان...
+              </p>
+            </div>
+          ) : !seating.hasPlacements ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 text-center shadow-xs space-y-2">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-600">
                 <MapPin className="h-6 w-6" />
@@ -210,23 +559,17 @@ export const StudentHallLookup: React.FC = () => {
                                 </span>
                               </div>
 
-                              <div className="grid grid-cols-3 gap-2 text-center tabular-nums">
-                                <div className="rounded-xl bg-slate-50 px-2 py-2.5">
+                              <div className="grid grid-cols-2 gap-2.5 text-center tabular-nums">
+                                <div className="rounded-xl bg-slate-50 px-3 py-2.5">
                                   <div className="text-xs text-slate-500">ڕیز</div>
                                   <div className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5">
                                     {formatKurdishNumber(student.row ?? '')}
                                   </div>
                                 </div>
-                                <div className="rounded-xl bg-slate-50 px-2 py-2.5">
+                                <div className="rounded-xl bg-slate-50 px-3 py-2.5">
                                   <div className="text-xs text-slate-500">ستوون</div>
                                   <div className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5">
                                     {formatKurdishNumber(student.column ?? '')}
-                                  </div>
-                                </div>
-                                <div className="rounded-xl bg-slate-50 px-2 py-2.5">
-                                  <div className="text-xs text-slate-500">ژمارەی مێز</div>
-                                  <div className="text-lg sm:text-xl font-bold text-[#0f1e38] mt-0.5">
-                                    {formatKurdishNumber(student.deskNumber ?? '')}
                                   </div>
                                 </div>
                               </div>

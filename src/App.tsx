@@ -7,13 +7,27 @@ import { useCallback, useEffect, useState } from 'react';
 import { Globe } from 'lucide-react';
 import { ExamFormsManager } from './components/ExamFormsManager';
 import { ExamScheduleBuilder } from './components/ExamScheduleBuilder';
+import { FirestoreErrorBoundary } from './components/FirestoreErrorBoundary';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ProctoringScheduler } from './components/ProctoringScheduler';
 import { PWAInstallBanner, PWAInstallButton } from './components/PWAInstallButton';
 import { StudentHallLookup } from './components/StudentHallLookup';
 import { StudentSeatingManager } from './components/StudentSeatingManager';
 import { WelcomeSplash } from './components/WelcomeSplash';
+import { AuthProvider } from './contexts/AuthContext';
 import { useLanguage } from './contexts/LanguageContext';
+import {
+  buildCloudShareUrl,
+  getCachedShareIdForUser,
+  getExistingSchoolShareId,
+  publishSchoolLookupToCloud,
+} from './data/firebaseLookupService';
+import {
+  buildShareableStudentLookupUrl,
+  loadPublishedExamSchedule,
+  loadPublishedSeatingData,
+} from './data/studentLookupEngine';
+import { auth } from './firebase';
 import { AppLanguage, LANGUAGE_OPTIONS } from './i18n/translations';
 
 type ActiveModule =
@@ -26,13 +40,19 @@ type ActiveModule =
 function isStudentUrlActive(): boolean {
   if (typeof window === 'undefined') return false;
   const params = new URLSearchParams(window.location.search);
-  if (params.has('student') || params.get('mode') === 'student') {
+  if (
+    params.has('student') ||
+    params.get('mode') === 'student' ||
+    params.has('s') ||
+    params.has('school')
+  ) {
     return true;
   }
-  return window.location.hash === '#student';
+  const h = window.location.hash;
+  return h === '#student' || h.startsWith('#student') || h.startsWith('#d=');
 }
 
-export default function App() {
+function AppContent() {
   const { lang, setLang, dir, t } = useLanguage();
   const [isStandaloneStudentMode, setIsStandaloneStudentMode] = useState<boolean>(() =>
     isStudentUrlActive()
@@ -56,15 +76,56 @@ export default function App() {
   }, []);
 
   const openStandaloneStudentMode = useCallback(() => {
+    const currentUser = auth.currentUser;
+    const cachedShareId = currentUser ? getCachedShareIdForUser(currentUser.uid) : null;
+
     try {
       const url = new URL(window.location.href);
       url.searchParams.set('student', '1');
+      if (cachedShareId) {
+        url.searchParams.set('s', cachedShareId);
+        url.hash = '';
+      }
       window.history.pushState({}, '', url.toString());
     } catch {
       // Fallback to state transition only if pushState fails
     }
     setShowSplash(false);
     setIsStandaloneStudentMode(true);
+
+    if (currentUser) {
+      const seating = loadPublishedSeatingData();
+      const schedule = loadPublishedExamSchedule();
+      if (seating.hasPlacements || seating.hasStudents) {
+        void publishSchoolLookupToCloud(currentUser, seating, schedule)
+          .then(({ shareUrl }) => {
+            try {
+              window.history.replaceState(null, '', shareUrl);
+            } catch {
+              // ignore history restrictions
+            }
+          })
+          .catch(() => {
+            void getExistingSchoolShareId(currentUser).then((id) => {
+              if (!id) return;
+              try {
+                window.history.replaceState(null, '', buildCloudShareUrl(id));
+              } catch {
+                // ignore
+              }
+            });
+          });
+        return;
+      }
+    }
+
+    void buildShareableStudentLookupUrl().then((shareUrl) => {
+      try {
+        window.history.replaceState(null, '', shareUrl);
+      } catch {
+        // ignore history restrictions
+      }
+    });
   }, []);
 
   const handleSplashComplete = useCallback(() => {
@@ -289,5 +350,15 @@ export default function App() {
       <PWAInstallBanner visible={!showSplash} />
       <OfflineIndicator />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <FirestoreErrorBoundary>
+      <AuthProvider>
+        <AppContent />
+      </AuthProvider>
+    </FirestoreErrorBoundary>
   );
 }
