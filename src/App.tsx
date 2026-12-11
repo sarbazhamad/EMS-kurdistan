@@ -23,7 +23,6 @@ import {
   publishSchoolLookupToCloud,
 } from './data/firebaseLookupService';
 import {
-  buildShareableStudentLookupUrl,
   loadPublishedExamSchedule,
   loadPublishedSeatingData,
 } from './data/studentLookupEngine';
@@ -118,14 +117,6 @@ function AppContent() {
         return;
       }
     }
-
-    void buildShareableStudentLookupUrl().then((shareUrl) => {
-      try {
-        window.history.replaceState(null, '', shareUrl);
-      } catch {
-        // ignore history restrictions
-      }
-    });
   }, []);
 
   const handleSplashComplete = useCallback(() => {

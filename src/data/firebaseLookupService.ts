@@ -22,9 +22,12 @@ import {
   StudentLookupRecord,
 } from './studentLookupEngine';
 
-const SHARE_ID_REGEX = /^[a-zA-Z0-9_-]{20,64}$/;
+const SHARE_ID_REGEX = /^[a-zA-Z0-9_-]{10,64}$/;
 const BATCH_SIZE = 100;
 const MAX_BATCHES = 50;
+const MAX_LOGO_DATA_URL_LENGTH = 145000;
+const VALID_LOGO_DATA_URL_REGEX =
+  /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 const SHARE_ID_CACHE_PREFIX = 'zend_cloud_share_id_v1_';
 
 interface CloudBatchItem {
@@ -49,9 +52,10 @@ export function extractCloudShareIdFromLocation(): string | null {
 
 export function buildCloudShareUrl(shareId: string): string {
   if (typeof window === 'undefined') {
-    return `?student=1&s=${encodeURIComponent(shareId)}`;
+    return `?s=${encodeURIComponent(shareId)}`;
   }
-  return `${window.location.origin}${window.location.pathname}?student=1&s=${encodeURIComponent(shareId)}`;
+  const cleanPath = window.location.pathname === '/' ? '/' : window.location.pathname;
+  return `${window.location.origin}${cleanPath}?s=${encodeURIComponent(shareId)}`;
 }
 
 export function getCachedShareIdForUser(uid: string): string | null {
@@ -72,8 +76,8 @@ function setCachedShareIdForUser(uid: string, shareId: string): void {
 }
 
 function generateShareId(): string {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
-  const bytes = new Uint8Array(24);
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  const bytes = new Uint8Array(12);
   if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
     crypto.getRandomValues(bytes);
   } else {
@@ -81,11 +85,70 @@ function generateShareId(): string {
       bytes[i] = Math.floor(Math.random() * 256);
     }
   }
-  let suffix = '';
+  let token = '';
   for (let i = 0; i < bytes.length; i++) {
-    suffix += alphabet[bytes[i] % alphabet.length];
+    token += alphabet[bytes[i] % alphabet.length];
   }
-  return `sch_${suffix}`;
+  return token;
+}
+
+async function compressLogoForCloud(dataUrl: string): Promise<string | null> {
+  const trimmed = dataUrl.trim();
+  if (!trimmed.startsWith('data:image/')) return null;
+
+  if (
+    trimmed.length >= 22 &&
+    trimmed.length <= MAX_LOGO_DATA_URL_LENGTH &&
+    VALID_LOGO_DATA_URL_REGEX.test(trimmed)
+  ) {
+    return trimmed;
+  }
+
+  if (typeof document === 'undefined' || typeof Image === 'undefined') {
+    return null;
+  }
+
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Logo image load failed'));
+      el.src = trimmed;
+    });
+
+    const maxDim = 192;
+    const w = Math.max(1, img.naturalWidth || img.width || maxDim);
+    const h = Math.max(1, img.naturalHeight || img.height || maxDim);
+    const scale = Math.min(1, maxDim / Math.max(w, h));
+    const targetW = Math.max(1, Math.round(w * scale));
+    const targetH = Math.max(1, Math.round(h * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+
+    const candidates = [
+      canvas.toDataURL('image/webp', 0.85),
+      canvas.toDataURL('image/png'),
+      canvas.toDataURL('image/jpeg', 0.82),
+    ];
+
+    for (const candidate of candidates) {
+      if (
+        candidate.length >= 22 &&
+        candidate.length <= MAX_LOGO_DATA_URL_LENGTH &&
+        VALID_LOGO_DATA_URL_REGEX.test(candidate)
+      ) {
+        return candidate;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export async function getExistingSchoolShareId(user: User): Promise<string | null> {
@@ -352,6 +415,54 @@ export async function publishSchoolLookupToCloud(
     }
   }
 
+  // 4. Sync or clean up optional school logo asset
+  const logoPath = `published_lookups/${shareId}/assets/logo`;
+  const logoRef = doc(db, 'published_lookups', shareId, 'assets', 'logo');
+  const compactLogo =
+    seating.showLogo && seating.logoDataUrl
+      ? await compressLogoForCloud(seating.logoDataUrl)
+      : null;
+
+  let logoSnap;
+  try {
+    logoSnap = await getDoc(logoRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, logoPath);
+  }
+
+  if (compactLogo) {
+    if (logoSnap.exists()) {
+      if (logoSnap.data()?.dataUrl !== compactLogo) {
+        try {
+          await updateDoc(logoRef, {
+            dataUrl: compactLogo,
+            updatedAt: serverTimestamp(),
+          });
+        } catch (error) {
+          handleFirestoreError(error, OperationType.UPDATE, logoPath);
+        }
+      }
+    } else {
+      try {
+        await setDoc(logoRef, {
+          ownerId: user.uid,
+          shareId,
+          dataUrl: compactLogo,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, logoPath);
+      }
+    }
+  } else if (logoSnap.exists()) {
+    try {
+      await deleteDoc(logoRef);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, logoPath);
+    }
+  }
+
   return {
     shareId,
     shareUrl: buildCloudShareUrl(shareId),
@@ -379,14 +490,17 @@ export async function loadCloudLookupByShareId(
   const meta = lookupSnap.data();
   const batchCount = Math.max(0, Math.min(MAX_BATCHES, Number(meta.batchCount) || 0));
 
-  const batchSnaps = await Promise.all(
-    Array.from({ length: batchCount }, (_, i) => {
-      const batchPath = `published_lookups/${shareId}/batches/batch_${i}`;
-      return getDoc(doc(db, 'published_lookups', shareId, 'batches', `batch_${i}`)).catch(
-        (error) => handleFirestoreError(error, OperationType.GET, batchPath)
-      );
-    })
-  );
+  const [batchSnaps, logoSnap] = await Promise.all([
+    Promise.all(
+      Array.from({ length: batchCount }, (_, i) => {
+        const batchPath = `published_lookups/${shareId}/batches/batch_${i}`;
+        return getDoc(doc(db, 'published_lookups', shareId, 'batches', `batch_${i}`)).catch(
+          (error) => handleFirestoreError(error, OperationType.GET, batchPath)
+        );
+      })
+    ),
+    getDoc(doc(db, 'published_lookups', shareId, 'assets', 'logo')).catch(() => null),
+  ]);
 
   const records: StudentLookupRecord[] = [];
   let placedCount = 0;
@@ -418,6 +532,11 @@ export async function loadCloudLookupByShareId(
     }
   }
 
+  const rawLogoUrl =
+    logoSnap && logoSnap.exists() && typeof logoSnap.data()?.dataUrl === 'string'
+      ? logoSnap.data().dataUrl
+      : null;
+
   const seating: PublishedSeatingData = {
     hasStudents: records.length > 0,
     hasPlacements: placedCount > 0,
@@ -426,8 +545,8 @@ export async function loadCloudLookupByShareId(
     examCycle: (typeof meta.examCycle === 'string' && meta.examCycle.trim()) || defaults.examCycle,
     academicYear:
       (typeof meta.academicYear === 'string' && meta.academicYear.trim()) || defaults.academicYear,
-    logoDataUrl: null,
-    showLogo: false,
+    logoDataUrl: rawLogoUrl,
+    showLogo: Boolean(rawLogoUrl),
     records,
   };
 

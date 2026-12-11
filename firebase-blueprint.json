@@ -13,7 +13,7 @@
         },
         "shareId": {
           "type": "string",
-          "minLength": 20,
+          "minLength": 10,
           "maxLength": 64,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
@@ -45,7 +45,7 @@
         },
         "shareId": {
           "type": "string",
-          "minLength": 20,
+          "minLength": 10,
           "maxLength": 64,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
@@ -110,7 +110,7 @@
         },
         "shareId": {
           "type": "string",
-          "minLength": 20,
+          "minLength": 10,
           "maxLength": 64,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
@@ -145,7 +145,7 @@
         },
         "shareId": {
           "type": "string",
-          "minLength": 20,
+          "minLength": 10,
           "maxLength": 64,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
@@ -184,6 +184,40 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "PublishedSchoolLogo": {
+      "title": "PublishedSchoolLogo",
+      "description": "Compact resized school logo data URL stored under a school lookup.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shareId": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dataUrl": {
+          "type": "string",
+          "minLength": 22,
+          "maxLength": 150000,
+          "pattern": "^data:image/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "shareId", "dataUrl", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -202,6 +236,10 @@
     "/published_lookups/{shareId}/schedule/{docId}": {
       "schema": { "$ref": "#/entities/PublishedExamSchedule" },
       "description": "Exam schedule snapshot belonging to the parent published lookup."
+    },
+    "/published_lookups/{shareId}/assets/{docId}": {
+      "schema": { "$ref": "#/entities/PublishedSchoolLogo" },
+      "description": "Optional resized school logo asset belonging to the parent published lookup."
     }
   }
 }

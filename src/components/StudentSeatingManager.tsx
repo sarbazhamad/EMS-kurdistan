@@ -729,6 +729,7 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
   const [isPreparingCopy, setIsPreparingCopy] = useState(false);
   const [copiedStudentLink, setCopiedStudentLink] = useState(false);
   const [manualCopyOpen, setManualCopyOpen] = useState(false);
+  const [usedFallbackLongLink, setUsedFallbackLongLink] = useState(false);
 
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const previewFrameRef = useRef<HTMLDivElement | null>(null);
@@ -864,6 +865,7 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
   };
 
   const handleCopyStudentLink = async () => {
+    setUsedFallbackLongLink(false);
     const seatingData = loadPublishedSeatingData();
     const scheduleData = loadPublishedExamSchedule();
     const snapshotKey = JSON.stringify([seatingData, scheduleData]);
@@ -900,9 +902,11 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
           finalUrl =
             (cloudShareId ? buildCloudShareUrl(cloudShareId) : '') ||
             (await buildShareableStudentLookupUrl(seatingData, scheduleData));
+          setUsedFallbackLongLink(finalUrl.includes('#d='));
         }
       } else {
         finalUrl = await buildShareableStudentLookupUrl(seatingData, scheduleData);
+        setUsedFallbackLongLink(finalUrl.includes('#d='));
       }
 
       setShareLookupUrl(finalUrl);
@@ -1660,6 +1664,15 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
             </button>
           )}
         </div>
+        {usedFallbackLongLink && (
+          <p className="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5">
+            {lang === 'en'
+              ? 'Sign in with Google to get a short 1-line link; direct long link was copied instead.'
+              : lang === 'ar'
+              ? 'سجّل الدخول بحساب Google للحصول على رابط قصير من سطر واحد.'
+              : 'بۆ لینکێکی کورتی یەک دێڕی، لە پەنجەرەی Google بچۆ ژوورەوە و دووبارە کۆپی بکە.'}
+          </p>
+        )}
         {manualCopyOpen && shareLookupUrl && (
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
             <input

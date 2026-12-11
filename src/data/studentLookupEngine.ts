@@ -2,7 +2,11 @@ import { formatDigits, LOCALIZED_DEFAULTS } from '../i18n/translations';
 import { ExamScheduleRow, ExamScheduleState, GradeColumn } from '../types/examSchedule';
 import { SeatingHall, StudentSeatingState } from '../types/studentSeating';
 import { normalizeExamScheduleState } from './sampleData';
-import { normalizeStudentSeatingState, parsePlacementKey } from './studentSeatingEngine';
+import {
+  loadSharedSchoolSetup,
+  normalizeStudentSeatingState,
+  parsePlacementKey,
+} from './studentSeatingEngine';
 
 export const SEATING_STORAGE_KEY = 'zend_student_seating_v2';
 export const SCHEDULE_STORAGE_KEY = 'zend_exam_schedule_builder_v1';
@@ -65,19 +69,21 @@ export function normalizeKurdishSearchText(input: string): string {
 
 export function loadPublishedSeatingData(): PublishedSeatingData {
   const defaults = LOCALIZED_DEFAULTS.ckb;
+  const sharedSetup = loadSharedSchoolSetup('ckb');
 
   try {
     const raw = localStorage.getItem(SEATING_STORAGE_KEY);
     if (!raw) {
+      const fallbackLogo = sharedSetup.logo;
       return {
         hasStudents: false,
         hasPlacements: false,
-        schoolName: defaults.schoolName,
-        directorate: defaults.directorate,
-        examCycle: defaults.examCycle,
-        academicYear: defaults.academicYear,
-        logoDataUrl: null,
-        showLogo: false,
+        schoolName: sharedSetup.header.schoolName?.trim() || defaults.schoolName,
+        directorate: sharedSetup.header.directorate?.trim() || defaults.directorate,
+        examCycle: sharedSetup.header.examCycle?.trim() || defaults.examCycle,
+        academicYear: sharedSetup.header.academicYear?.trim() || defaults.academicYear,
+        logoDataUrl: fallbackLogo?.dataUrl ?? null,
+        showLogo: Boolean(fallbackLogo?.dataUrl && fallbackLogo?.show !== false),
         records: [],
       };
     }
@@ -141,6 +147,12 @@ export function loadPublishedSeatingData(): PublishedSeatingData {
       };
     });
 
+    const fallbackLogo = sharedSetup.logo;
+    const resolvedLogoDataUrl = state.logo?.dataUrl || fallbackLogo?.dataUrl || null;
+    const resolvedShowLogo = state.logo?.dataUrl
+      ? Boolean(state.logo.show)
+      : Boolean(fallbackLogo?.dataUrl && fallbackLogo?.show !== false);
+
     return {
       hasStudents: state.students.length > 0,
       hasPlacements: placementByStudent.size > 0,
@@ -148,20 +160,21 @@ export function loadPublishedSeatingData(): PublishedSeatingData {
       directorate: state.header.directorate?.trim() || defaults.directorate,
       examCycle: state.header.examCycle?.trim() || defaults.examCycle,
       academicYear: state.header.academicYear?.trim() || defaults.academicYear,
-      logoDataUrl: state.logo?.dataUrl ?? null,
-      showLogo: Boolean(state.logo?.show && state.logo?.dataUrl),
+      logoDataUrl: resolvedLogoDataUrl,
+      showLogo: resolvedShowLogo,
       records,
     };
   } catch {
+    const fallbackLogo = sharedSetup.logo;
     return {
       hasStudents: false,
       hasPlacements: false,
-      schoolName: defaults.schoolName,
-      directorate: defaults.directorate,
-      examCycle: defaults.examCycle,
-      academicYear: defaults.academicYear,
-      logoDataUrl: null,
-      showLogo: false,
+      schoolName: sharedSetup.header.schoolName?.trim() || defaults.schoolName,
+      directorate: sharedSetup.header.directorate?.trim() || defaults.directorate,
+      examCycle: sharedSetup.header.examCycle?.trim() || defaults.examCycle,
+      academicYear: sharedSetup.header.academicYear?.trim() || defaults.academicYear,
+      logoDataUrl: fallbackLogo?.dataUrl ?? null,
+      showLogo: Boolean(fallbackLogo?.dataUrl && fallbackLogo?.show !== false),
       records: [],
     };
   }

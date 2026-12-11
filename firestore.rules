@@ -12,7 +12,7 @@ service cloud.firestore {
     }
 
     function isValidShareId(id) {
-      return id is string && id.size() >= 20 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() >= 10 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     function incoming() {
@@ -144,6 +144,21 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidPublishedLogo(data, shareId) {
+      return data.keys().hasAll(['ownerId', 'shareId', 'dataUrl', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'shareId', 'dataUrl', 'createdAt', 'updatedAt']) &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.ownerId) &&
+        data.shareId == shareId &&
+        isValidShareId(data.shareId) &&
+        data.dataUrl is string &&
+        data.dataUrl.size() >= 22 &&
+        data.dataUrl.size() <= 150000 &&
+        data.dataUrl.matches('^data:image/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // 1. Private Per-School Account Mapping
     match /school_accounts/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
@@ -258,6 +273,35 @@ service cloud.firestore {
         allow delete: if isVerifiedUser() &&
           isValidShareId(shareId) &&
           docId == 'current' &&
+          existing().ownerId == request.auth.uid &&
+          isLookupOwner(shareId);
+      }
+
+      // 5. Optional Published School Logo Asset
+      match /assets/{docId} {
+        allow get: if isValidShareId(shareId) && docId == 'logo';
+        allow list: if false;
+        allow create: if isVerifiedUser() &&
+          isValidShareId(shareId) &&
+          docId == 'logo' &&
+          isValidPublishedLogo(incoming(), shareId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isLookupOwner(shareId);
+        allow update: if isVerifiedUser() &&
+          isValidShareId(shareId) &&
+          docId == 'logo' &&
+          isValidPublishedLogo(incoming(), shareId) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().shareId == existing().shareId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['dataUrl', 'updatedAt']) &&
+          isLookupOwner(shareId);
+        allow delete: if isVerifiedUser() &&
+          isValidShareId(shareId) &&
+          docId == 'logo' &&
           existing().ownerId == request.auth.uid &&
           isLookupOwner(shareId);
       }

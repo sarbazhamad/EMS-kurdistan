@@ -59,6 +59,7 @@ export const StudentHallLookup: React.FC = () => {
   const [remoteLoadError, setRemoteLoadError] = useState(false);
   const [shareUrl, setShareUrl] = useState<string>('');
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'manual'>('idle');
+  const [usedFallbackLongLink, setUsedFallbackLongLink] = useState(false);
   const manualInputRef = useRef<HTMLInputElement | null>(null);
   const lastSyncedSnapshotRef = useRef<string>('');
 
@@ -66,6 +67,10 @@ export const StudentHallLookup: React.FC = () => {
   const [logoError, setLogoError] = useState(false);
   const [showSchedule, setShowSchedule] = useState(false);
   const [selectedGradeColId, setSelectedGradeColId] = useState<string>('__all__');
+
+  useEffect(() => {
+    setLogoError(false);
+  }, [seating.logoDataUrl]);
 
   useEffect(() => {
     let active = true;
@@ -217,19 +222,6 @@ export const StudentHallLookup: React.FC = () => {
       const nextUrl = await buildShareableStudentLookupUrl(seating, scheduleData);
       if (cancelled) return;
       setShareUrl(nextUrl);
-
-      if (typeof window !== 'undefined') {
-        const params = new URLSearchParams(window.location.search);
-        const inStandalone =
-          params.has('student') || params.get('mode') === 'student';
-        if (inStandalone && !extractShareTokenFromLocation() && nextUrl.includes('#d=')) {
-          try {
-            window.history.replaceState(null, '', nextUrl);
-          } catch {
-            // ignore history restrictions
-          }
-        }
-      }
     };
 
     void prepareShareLink();
@@ -245,6 +237,7 @@ export const StudentHallLookup: React.FC = () => {
   }, [copyStatus]);
 
   const handleCopyLink = async () => {
+    setUsedFallbackLongLink(false);
     if (urlCloudShareId || openedWithHashToken) {
       const directUrl = urlCloudShareId
         ? buildCloudShareUrl(urlCloudShareId)
@@ -309,9 +302,11 @@ export const StudentHallLookup: React.FC = () => {
           }
         } catch {
           finalUrl = shareUrl || (await buildShareableStudentLookupUrl(seating, scheduleData));
+          setUsedFallbackLongLink(finalUrl.includes('#d='));
         }
       } else {
         finalUrl = shareUrl || (await buildShareableStudentLookupUrl(seating, scheduleData));
+        setUsedFallbackLongLink(finalUrl.includes('#d='));
       }
 
       setShareUrl(finalUrl);
@@ -365,10 +360,10 @@ export const StudentHallLookup: React.FC = () => {
       <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-10 space-y-6">
         {/* Simple School & Exams Header */}
         <header className="text-center space-y-2.5">
-          {seating.showLogo && seating.logoDataUrl && !logoError && (
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xs">
+          {(!seating.logoDataUrl || seating.showLogo) && !logoError && (
+            <div className="mx-auto flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xs">
               <img
-                src={seating.logoDataUrl}
+                src={seating.logoDataUrl || '/app-icon.png'}
                 alt={schoolTitle}
                 referrerPolicy="no-referrer"
                 onError={() => setLogoError(true)}
@@ -420,6 +415,12 @@ export const StudentHallLookup: React.FC = () => {
                   </>
                 )}
               </button>
+
+              {usedFallbackLongLink && (
+                <p className="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5 max-w-md">
+                  بۆ لینکێکی کورتی یەک دێڕی، لە پەنجەرەی Google بچۆ ژوورەوە و دووبارە کلیک بکە.
+                </p>
+              )}
 
               {copyStatus === 'manual' && shareUrl && (
                 <div className="w-full max-w-md rounded-xl border border-slate-300 bg-white p-2.5 shadow-xs space-y-1.5 text-right">

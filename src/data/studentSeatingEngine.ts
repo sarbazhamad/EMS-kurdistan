@@ -131,6 +131,20 @@ export function loadSharedSchoolSetup(lang: AppLanguage = 'ckb'): {
     // ignore storage read error
   }
 
+  if (!result.logo?.dataUrl) {
+    try {
+      const schedRaw = localStorage.getItem('zend_exam_schedule_builder_v1');
+      if (schedRaw) {
+        const parsed = JSON.parse(schedRaw);
+        if (parsed?.logo?.dataUrl) {
+          result.logo = parsed.logo;
+        }
+      }
+    } catch {
+      // ignore storage read error
+    }
+  }
+
   return result;
 }
 
