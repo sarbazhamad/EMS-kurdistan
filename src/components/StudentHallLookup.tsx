@@ -37,8 +37,11 @@ import {
 const MAX_VISIBLE_RESULTS = 15;
 
 export const StudentHallLookup: React.FC = () => {
-  const { user } = useAuth();
+  const { user, signInWithGoogle } = useAuth();
 
+  const [openedWithHashToken] = useState<boolean>(() =>
+    Boolean(extractShareTokenFromLocation())
+  );
   const [seating, setSeating] = useState<PublishedSeatingData>(() =>
     loadPublishedSeatingData()
   );
@@ -52,9 +55,12 @@ export const StudentHallLookup: React.FC = () => {
   const [isLoadingRemote, setIsLoadingRemote] = useState<boolean>(() =>
     Boolean(extractCloudShareIdFromLocation() || extractShareTokenFromLocation())
   );
+  const [isPreparingCopy, setIsPreparingCopy] = useState(false);
+  const [remoteLoadError, setRemoteLoadError] = useState(false);
   const [shareUrl, setShareUrl] = useState<string>('');
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'manual'>('idle');
   const manualInputRef = useRef<HTMLInputElement | null>(null);
+  const lastSyncedSnapshotRef = useRef<string>('');
 
   const [query, setQuery] = useState('');
   const [logoError, setLogoError] = useState(false);
@@ -69,7 +75,10 @@ export const StudentHallLookup: React.FC = () => {
       if (active) setUrlCloudShareId(cloudId);
 
       if (cloudId) {
-        if (active) setIsLoadingRemote(true);
+        if (active) {
+          setIsLoadingRemote(true);
+          setRemoteLoadError(false);
+        }
         try {
           const cloudData = await loadCloudLookupByShareId(cloudId);
           if (!active) return;
@@ -93,6 +102,7 @@ export const StudentHallLookup: React.FC = () => {
           }
         } catch {
           if (!active) return;
+          setRemoteLoadError(true);
         } finally {
           if (active) setIsLoadingRemote(false);
         }
@@ -139,6 +149,7 @@ export const StudentHallLookup: React.FC = () => {
   useEffect(() => {
     if (!user) {
       setOwnerCloudShareId(null);
+      lastSyncedSnapshotRef.current = '';
       return;
     }
     const cached = getCachedShareIdForUser(user.uid);
@@ -156,6 +167,36 @@ export const StudentHallLookup: React.FC = () => {
       cancelled = true;
     };
   }, [user]);
+
+  useEffect(() => {
+    if (
+      !user ||
+      !ownerCloudShareId ||
+      urlCloudShareId ||
+      openedWithHashToken ||
+      (!seating.hasPlacements && !seating.hasStudents)
+    ) {
+      return;
+    }
+    const snapshotKey = JSON.stringify([seating, scheduleData]);
+    if (snapshotKey === lastSyncedSnapshotRef.current) return;
+
+    let cancelled = false;
+    void publishSchoolLookupToCloud(user, seating, scheduleData)
+      .then(({ shareId, shareUrl: nextCloudUrl }) => {
+        if (cancelled) return;
+        lastSyncedSnapshotRef.current = snapshotKey;
+        setOwnerCloudShareId(shareId);
+        setShareUrl(nextCloudUrl);
+      })
+      .catch(() => {
+        // will retry on copy click
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user, ownerCloudShareId, urlCloudShareId, openedWithHashToken, seating, scheduleData]);
 
   useEffect(() => {
     let cancelled = false;
@@ -204,33 +245,88 @@ export const StudentHallLookup: React.FC = () => {
   }, [copyStatus]);
 
   const handleCopyLink = async () => {
-    const activeShareId = urlCloudShareId || ownerCloudShareId;
-    const immediateUrl = activeShareId
-      ? buildCloudShareUrl(activeShareId)
-      : shareUrl || (await buildShareableStudentLookupUrl(seating, scheduleData));
-
-    if (!shareUrl) setShareUrl(immediateUrl);
-
-    const ok = await copyTextToClipboard(immediateUrl);
-    if (ok) {
-      setCopyStatus('copied');
-    } else {
-      setCopyStatus('manual');
-      window.setTimeout(() => {
-        manualInputRef.current?.focus();
-        manualInputRef.current?.select();
-      }, 30);
+    if (urlCloudShareId || openedWithHashToken) {
+      const directUrl = urlCloudShareId
+        ? buildCloudShareUrl(urlCloudShareId)
+        : shareUrl || (await buildShareableStudentLookupUrl(seating, scheduleData));
+      if (!shareUrl) setShareUrl(directUrl);
+      const ok = await copyTextToClipboard(directUrl);
+      if (ok) {
+        setCopyStatus('copied');
+      } else {
+        setCopyStatus('manual');
+        window.setTimeout(() => {
+          manualInputRef.current?.focus();
+          manualInputRef.current?.select();
+        }, 30);
+      }
+      return;
     }
 
-    if (!urlCloudShareId && user && (seating.hasPlacements || seating.hasStudents)) {
-      void publishSchoolLookupToCloud(user, seating, scheduleData)
-        .then(({ shareId, shareUrl: nextCloudUrl }) => {
+    const snapshotKey = JSON.stringify([seating, scheduleData]);
+
+    // Creator's own device: use short isolated Firebase link if signed in (or 1-click sign-in),
+    // falling back seamlessly to self-contained compressed URL if popup is cancelled/blocked.
+    if (user && ownerCloudShareId && snapshotKey === lastSyncedSnapshotRef.current) {
+      const immediateCloudUrl = buildCloudShareUrl(ownerCloudShareId);
+      setShareUrl(immediateCloudUrl);
+      const ok = await copyTextToClipboard(immediateCloudUrl);
+      if (ok) {
+        setCopyStatus('copied');
+      } else {
+        setCopyStatus('manual');
+        window.setTimeout(() => {
+          manualInputRef.current?.focus();
+          manualInputRef.current?.select();
+        }, 30);
+      }
+      return;
+    }
+
+    setIsPreparingCopy(true);
+    try {
+      const signedUser = user ?? (await signInWithGoogle());
+      let finalUrl = '';
+      if (signedUser) {
+        try {
+          const { shareId, shareUrl: cloudUrl } = await publishSchoolLookupToCloud(
+            signedUser,
+            seating,
+            scheduleData
+          );
+          lastSyncedSnapshotRef.current = snapshotKey;
           setOwnerCloudShareId(shareId);
-          setShareUrl(nextCloudUrl);
-        })
-        .catch(() => {
-          // keep compressed share URL active on silent sync failure
-        });
+          finalUrl = cloudUrl;
+          if (typeof window !== 'undefined') {
+            const params = new URLSearchParams(window.location.search);
+            if (params.has('student') || params.get('mode') === 'student') {
+              try {
+                window.history.replaceState(null, '', cloudUrl);
+              } catch {
+                // ignore
+              }
+            }
+          }
+        } catch {
+          finalUrl = shareUrl || (await buildShareableStudentLookupUrl(seating, scheduleData));
+        }
+      } else {
+        finalUrl = shareUrl || (await buildShareableStudentLookupUrl(seating, scheduleData));
+      }
+
+      setShareUrl(finalUrl);
+      const ok = await copyTextToClipboard(finalUrl);
+      if (ok) {
+        setCopyStatus('copied');
+      } else {
+        setCopyStatus('manual');
+        window.setTimeout(() => {
+          manualInputRef.current?.focus();
+          manualInputRef.current?.select();
+        }, 30);
+      }
+    } finally {
+      setIsPreparingCopy(false);
     }
   };
 
@@ -302,8 +398,9 @@ export const StudentHallLookup: React.FC = () => {
             <div className="pt-2 flex flex-col items-center gap-2">
               <button
                 type="button"
+                disabled={isPreparingCopy}
                 onClick={handleCopyLink}
-                className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-4 py-2 text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-4 py-2 text-sm font-bold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 ${
                   copyStatus === 'copied'
                     ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
                     : 'border-teal-300 bg-white text-[#0f1e38] hover:bg-teal-50 shadow-xs'
@@ -317,7 +414,9 @@ export const StudentHallLookup: React.FC = () => {
                 ) : (
                   <>
                     <Link2 className="h-4 w-4 text-teal-700 shrink-0" />
-                    <span>کۆپی لینکی خوێندکاران</span>
+                    <span>
+                      {isPreparingCopy ? 'ئامادەکردنی لینک...' : 'کۆپی لینکی خوێندکاران'}
+                    </span>
                   </>
                 )}
               </button>
@@ -340,7 +439,10 @@ export const StudentHallLookup: React.FC = () => {
                     />
                     <button
                       type="button"
-                      onClick={handleCopyLink}
+                      onClick={async () => {
+                        const ok = await copyTextToClipboard(shareUrl);
+                        if (ok) setCopyStatus('copied');
+                      }}
                       className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[#0f1e38] px-3 py-1.5 text-xs font-bold text-white cursor-pointer shrink-0"
                     >
                       <Copy className="h-3.5 w-3.5" />
@@ -360,6 +462,22 @@ export const StudentHallLookup: React.FC = () => {
               <p className="text-sm font-bold text-slate-700">
                 بارکردنی خشتەی هۆڵەکان...
               </p>
+            </div>
+          ) : remoteLoadError ? (
+            <div className="rounded-2xl border border-rose-200 bg-white p-6 sm:p-8 text-center shadow-xs space-y-3">
+              <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                نەتوانرا زانیاری هۆڵەکان باربکرێت
+              </h2>
+              <p className="text-sm text-slate-600">
+                تکایە دڵنیابە لە بوونی ئینتەرنێت و دووبارە هەوڵبدەرەوە.
+              </p>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#0f1e38] px-5 py-2 text-sm font-bold text-white cursor-pointer"
+              >
+                دووبارە هەوڵدانەوە
+              </button>
             </div>
           ) : !seating.hasPlacements ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 text-center shadow-xs space-y-2">

@@ -3,6 +3,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Copy,
   DoorOpen,
   Download,
   FileDown,
@@ -662,7 +663,7 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
   onOpenStudentMode,
 }) => {
   const { lang, dir, formatNum } = useLanguage();
-  const { user } = useAuth();
+  const { user, signInWithGoogle } = useAuth();
   const copy = COPY[lang];
 
   const [state, setState] = useState<StudentSeatingState>(() => {
@@ -725,6 +726,7 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
   const [sheetNaturalHeight, setSheetNaturalHeight] = useState(0);
   const [shareLookupUrl, setShareLookupUrl] = useState('');
   const [cloudShareId, setCloudShareId] = useState<string | null>(null);
+  const [isPreparingCopy, setIsPreparingCopy] = useState(false);
   const [copiedStudentLink, setCopiedStudentLink] = useState(false);
   const [manualCopyOpen, setManualCopyOpen] = useState(false);
 
@@ -733,6 +735,8 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
   const bulkFileRef = useRef<HTMLInputElement | null>(null);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
+  const manualCopyInputRef = useRef<HTMLInputElement | null>(null);
+  const lastSyncedSnapshotRef = useRef<string>('');
 
   const isA3Paper = (state.paperSize ?? 'a4') === 'a3';
   const isLandscapePaper = state.orientation === 'landscape';
@@ -797,6 +801,7 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
   useEffect(() => {
     if (!user) {
       setCloudShareId(null);
+      lastSyncedSnapshotRef.current = '';
       return;
     }
     const cached = getCachedShareIdForUser(user.uid);
@@ -816,37 +821,100 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
   }, [user]);
 
   useEffect(() => {
+    if (!user || !cloudShareId || Object.keys(state.placements).length === 0) {
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      const seatingData = loadPublishedSeatingData();
+      const scheduleData = loadPublishedExamSchedule();
+      const snapshotKey = JSON.stringify([seatingData, scheduleData]);
+      if (snapshotKey === lastSyncedSnapshotRef.current) return;
+
+      void publishSchoolLookupToCloud(user, seatingData, scheduleData)
+        .then(({ shareId, shareUrl }) => {
+          if (cancelled) return;
+          lastSyncedSnapshotRef.current = snapshotKey;
+          setCloudShareId(shareId);
+          setShareLookupUrl(shareUrl);
+        })
+        .catch(() => {
+          // Will retry on next edit or explicit copy click
+        });
+    }, 2000);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [user, cloudShareId, state]);
+
+  useEffect(() => {
     if (!copiedStudentLink) return;
     const tId = window.setTimeout(() => setCopiedStudentLink(false), 2800);
     return () => window.clearTimeout(tId);
   }, [copiedStudentLink]);
 
+  const openManualCopyBox = () => {
+    setManualCopyOpen(true);
+    window.setTimeout(() => {
+      manualCopyInputRef.current?.focus();
+      manualCopyInputRef.current?.select();
+    }, 30);
+  };
+
   const handleCopyStudentLink = async () => {
-    const url =
-      (user && cloudShareId ? buildCloudShareUrl(cloudShareId) : shareLookupUrl) ||
-      (await buildShareableStudentLookupUrl());
-    if (!shareLookupUrl) setShareLookupUrl(url);
-    const ok = await copyTextToClipboard(url);
-    if (ok) {
-      setCopiedStudentLink(true);
-      setManualCopyOpen(false);
-    } else {
-      setManualCopyOpen(true);
+    const seatingData = loadPublishedSeatingData();
+    const scheduleData = loadPublishedExamSchedule();
+    const snapshotKey = JSON.stringify([seatingData, scheduleData]);
+
+    if (user && cloudShareId && snapshotKey === lastSyncedSnapshotRef.current) {
+      const cloudUrl = buildCloudShareUrl(cloudShareId);
+      setShareLookupUrl(cloudUrl);
+      const ok = await copyTextToClipboard(cloudUrl);
+      if (ok) {
+        setCopiedStudentLink(true);
+        setManualCopyOpen(false);
+      } else {
+        openManualCopyBox();
+      }
+      return;
     }
 
-    if (user && Object.keys(state.placements).length > 0) {
-      void publishSchoolLookupToCloud(
-        user,
-        loadPublishedSeatingData(),
-        loadPublishedExamSchedule()
-      )
-        .then(({ shareId, shareUrl }) => {
+    setIsPreparingCopy(true);
+    try {
+      const signedUser = user ?? (await signInWithGoogle());
+      let finalUrl = '';
+
+      if (signedUser) {
+        try {
+          const { shareId, shareUrl } = await publishSchoolLookupToCloud(
+            signedUser,
+            seatingData,
+            scheduleData
+          );
+          lastSyncedSnapshotRef.current = snapshotKey;
           setCloudShareId(shareId);
-          setShareLookupUrl(shareUrl);
-        })
-        .catch(() => {
-          // ignore background refresh error
-        });
+          finalUrl = shareUrl;
+        } catch {
+          finalUrl =
+            (cloudShareId ? buildCloudShareUrl(cloudShareId) : '') ||
+            (await buildShareableStudentLookupUrl(seatingData, scheduleData));
+        }
+      } else {
+        finalUrl = await buildShareableStudentLookupUrl(seatingData, scheduleData);
+      }
+
+      setShareLookupUrl(finalUrl);
+      const ok = await copyTextToClipboard(finalUrl);
+      if (ok) {
+        setCopiedStudentLink(true);
+        setManualCopyOpen(false);
+      } else {
+        openManualCopyBox();
+      }
+    } finally {
+      setIsPreparingCopy(false);
     }
   };
 
@@ -1536,8 +1604,9 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
           {Object.keys(state.placements).length > 0 && (
             <button
               type="button"
+              disabled={isPreparingCopy}
               onClick={handleCopyStudentLink}
-              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 transition-colors disabled:opacity-60 ${
                 copiedStudentLink
                   ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
                   : 'border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-100'
@@ -1558,7 +1627,13 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
                 <>
                   <Link2 className="h-3.5 w-3.5" />
                   <span>
-                    {lang === 'en'
+                    {isPreparingCopy
+                      ? lang === 'en'
+                        ? 'Preparing link...'
+                        : lang === 'ar'
+                        ? 'جاري تجهيز الرابط...'
+                        : 'ئامادەکردنی لینک...'
+                      : lang === 'en'
                       ? 'Copy Student Link'
                       : lang === 'ar'
                       ? 'نسخ رابط الطالب'
@@ -1588,6 +1663,7 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
         {manualCopyOpen && shareLookupUrl && (
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
             <input
+              ref={manualCopyInputRef}
               type="text"
               readOnly
               dir="ltr"
@@ -1596,6 +1672,20 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
               onClick={(e) => e.currentTarget.select()}
               className="min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-800 select-all focus:outline-none"
             />
+            <button
+              type="button"
+              onClick={async () => {
+                const ok = await copyTextToClipboard(shareLookupUrl);
+                if (ok) {
+                  setCopiedStudentLink(true);
+                  setManualCopyOpen(false);
+                }
+              }}
+              className="inline-flex items-center gap-1 rounded-md bg-[#0f1e38] px-2.5 py-1 text-xs font-bold text-white cursor-pointer shrink-0"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              <span>{lang === 'en' ? 'Copy' : lang === 'ar' ? 'نسخ' : 'کۆپی'}</span>
+            </button>
             <button
               type="button"
               onClick={() => setManualCopyOpen(false)}

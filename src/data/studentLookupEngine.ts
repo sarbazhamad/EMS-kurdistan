@@ -290,9 +290,10 @@ function bytesToBase64Url(bytes: Uint8Array): string {
 }
 
 function base64UrlToBytes(str: string): Uint8Array {
+  const cleaned = str.replace(/[^A-Za-z0-9\-_]/g, '');
   const padded =
-    str.replace(/-/g, '+').replace(/_/g, '/') +
-    '==='.slice((str.length + 3) % 4);
+    cleaned.replace(/-/g, '+').replace(/_/g, '/') +
+    '==='.slice((cleaned.length + 3) % 4);
   const binary = atob(padded);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
@@ -305,11 +306,10 @@ async function compressUtf8(text: string): Promise<string> {
   const rawBytes = new TextEncoder().encode(text);
   if (typeof CompressionStream !== 'undefined') {
     try {
-      const cs = new CompressionStream('deflate-raw');
-      const writer = cs.writable.getWriter();
-      await writer.write(rawBytes);
-      await writer.close();
-      const compressed = new Uint8Array(await new Response(cs.readable).arrayBuffer());
+      const stream = new Blob([new Uint8Array(rawBytes)])
+        .stream()
+        .pipeThrough(new CompressionStream('deflate-raw'));
+      const compressed = new Uint8Array(await new Response(stream).arrayBuffer());
       return `z1.${bytesToBase64Url(compressed)}`;
     } catch {
       // Fallback to raw UTF-8 base64url if stream fails
@@ -319,20 +319,20 @@ async function compressUtf8(text: string): Promise<string> {
 }
 
 async function decompressUtf8(token: string): Promise<string> {
-  if (token.startsWith('z1.')) {
-    const bytes = base64UrlToBytes(token.slice(3));
+  const normalized = token.trim();
+  if (normalized.startsWith('z1.')) {
+    const bytes = base64UrlToBytes(normalized.slice(3));
     if (typeof DecompressionStream === 'undefined') {
       throw new Error('DecompressionStream unavailable');
     }
-    const ds = new DecompressionStream('deflate-raw');
-    const writer = ds.writable.getWriter();
-    await writer.write(new Uint8Array(bytes));
-    await writer.close();
-    const out = await new Response(ds.readable).arrayBuffer();
+    const stream = new Blob([new Uint8Array(bytes)])
+      .stream()
+      .pipeThrough(new DecompressionStream('deflate-raw'));
+    const out = await new Response(stream).arrayBuffer();
     return new TextDecoder().decode(out);
   }
-  if (token.startsWith('u1.')) {
-    const bytes = base64UrlToBytes(token.slice(3));
+  if (normalized.startsWith('u1.')) {
+    const bytes = base64UrlToBytes(normalized.slice(3));
     return new TextDecoder().decode(bytes);
   }
   throw new Error('Unsupported share token format');
@@ -524,7 +524,17 @@ export function extractShareTokenFromLocation(): string | null {
   }
   const searchParams = new URLSearchParams(window.location.search);
   const fromSearch = searchParams.get('d');
-  return fromSearch || null;
+  if (fromSearch) return fromSearch;
+
+  const decodedHref = (() => {
+    try {
+      return decodeURIComponent(window.location.href);
+    } catch {
+      return window.location.href;
+    }
+  })();
+  const match = /(?:^|[#?&])d=([zu]1\.[A-Za-z0-9_-]+)/.exec(decodedHref);
+  return match ? match[1] : null;
 }
 
 export async function buildShareableStudentLookupUrl(
