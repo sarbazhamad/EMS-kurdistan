@@ -1027,41 +1027,84 @@ export const ExamFormsManager: React.FC = () => {
   useEffect(() => {
     const frameEl = previewFrameRef.current;
     if (!frameEl || typeof ResizeObserver === 'undefined') return;
+    let rafId: number | null = null;
     const updateScale = () => {
       if (frameEl.clientWidth <= 0) return;
       const style = window.getComputedStyle(frameEl);
       const padX =
         (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
       const avail = Math.max(240, frameEl.clientWidth - padX - 4);
-      const next = Math.min(1, Math.max(0.25, avail / baseSheetWidth));
-      setPreviewScale(next);
+      const next = Math.min(1, Math.max(0.25, Math.round((avail / baseSheetWidth) * 1000) / 1000));
+      setPreviewScale((prev) => (Math.abs(prev - next) < 0.004 ? prev : next));
     };
     updateScale();
-    const ro = new ResizeObserver(updateScale);
+    const ro = new ResizeObserver(() => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        updateScale();
+      });
+    });
     ro.observe(frameEl);
-    return () => ro.disconnect();
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
   }, [baseSheetWidth, mobileView]);
 
   useEffect(() => {
     const el = pdfContainerRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
+    let rafId: number | null = null;
     const updateHeight = () => {
       const h = Math.max(el.scrollHeight, el.offsetHeight);
-      if (h > 0) setSheetNaturalHeight(h);
+      if (h > 0) {
+        setSheetNaturalHeight((prev) => (Math.abs(prev - h) <= 2 ? prev : h));
+      }
     };
     updateHeight();
-    const ro = new ResizeObserver(updateHeight);
+    const ro = new ResizeObserver(() => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        updateHeight();
+      });
+    });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
   }, [state.activeForm, state.orientation, state.absences.pages, state.dailyHandover.pages, state.absences.printAllPages, state.absences.combineAllHallsOnOnePage, state.dailyHandover.printAllPages, state.audit.rows.length, state.bookletProctor.rows.length, state.bookletTeacher.rows.length, state.questions.rows.length]);
 
+  const latestStateRef = useRef(state);
+  latestStateRef.current = state;
+
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Ignore quota errors
-    }
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch {
+        // Ignore quota errors
+      }
+    }, 350);
+    return () => window.clearTimeout(timer);
   }, [state]);
+
+  useEffect(() => {
+    const flushState = () => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(latestStateRef.current));
+      } catch {
+        // Ignore quota errors
+      }
+    };
+    window.addEventListener('beforeunload', flushState);
+    return () => {
+      window.removeEventListener('beforeunload', flushState);
+      flushState();
+    };
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);

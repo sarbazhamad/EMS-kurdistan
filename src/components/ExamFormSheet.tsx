@@ -92,6 +92,8 @@ const AutoFitSingleA4Page: React.FC<AutoFitSingleA4PageProps> = ({
   const outerRef = useRef<HTMLDivElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const innerRef = useRef<HTMLDivElement | null>(null);
+  const isFittingRef = useRef(false);
+  const lastBoxWidthRef = useRef(0);
 
   const setOuterRef = useCallback(
     (node: HTMLDivElement | null) => {
@@ -104,6 +106,7 @@ const AutoFitSingleA4Page: React.FC<AutoFitSingleA4PageProps> = ({
   );
 
   const fitPage = useCallback(() => {
+    if (isFittingRef.current) return;
     const outerEl = outerRef.current;
     const boxEl = boxRef.current;
     const innerEl = innerRef.current;
@@ -112,72 +115,81 @@ const AutoFitSingleA4Page: React.FC<AutoFitSingleA4PageProps> = ({
     const availW = boxEl.clientWidth;
     if (availW <= 0) return;
 
-    const cs = window.getComputedStyle(outerEl);
-    const padAndBorderY =
-      (parseFloat(cs.paddingTop) || 0) +
-      (parseFloat(cs.paddingBottom) || 0) +
-      (parseFloat(cs.borderTopWidth) || 0) +
-      (parseFloat(cs.borderBottomWidth) || 0);
-    const availH = Math.max(240, sheetMinHeight - (padAndBorderY > 0 ? padAndBorderY : 36));
+    isFittingRef.current = true;
+    lastBoxWidthRef.current = availW;
 
-    boxEl.style.height = '';
-    boxEl.style.overflow = 'visible';
-    innerEl.style.position = 'relative';
-    innerEl.style.top = '';
-    innerEl.style.left = '';
-    innerEl.style.right = '';
-    innerEl.style.width = '100%';
-    innerEl.style.minHeight = '0px';
-    innerEl.style.transform = '';
-    innerEl.style.transformOrigin = 'top left';
-    outerEl.style.breakInside = 'avoid';
-    outerEl.style.pageBreakInside = 'avoid';
+    try {
+      const cs = window.getComputedStyle(outerEl);
+      const padAndBorderY =
+        (parseFloat(cs.paddingTop) || 0) +
+        (parseFloat(cs.paddingBottom) || 0) +
+        (parseFloat(cs.borderTopWidth) || 0) +
+        (parseFloat(cs.borderBottomWidth) || 0);
+      const availH = Math.max(240, sheetMinHeight - (padAndBorderY > 0 ? padAndBorderY : 36));
 
-    const h1 = innerEl.scrollHeight;
-    if (h1 <= availH + 1) {
-      innerEl.style.minHeight = `${availH}px`;
-      return;
-    }
+      boxEl.style.height = '';
+      boxEl.style.overflow = 'visible';
+      innerEl.style.position = 'relative';
+      innerEl.style.top = '';
+      innerEl.style.left = '';
+      innerEl.style.right = '';
+      innerEl.style.width = '100%';
+      innerEl.style.minHeight = '0px';
+      innerEl.style.transform = '';
+      innerEl.style.transformOrigin = 'top left';
+      outerEl.style.breakInside = 'avoid';
+      outerEl.style.pageBreakInside = 'avoid';
 
-    const targetH = availH * 0.975;
-    let s = Math.max(0.2, Math.min(1, targetH / h1));
-
-    innerEl.style.width = `${(100 / s).toFixed(4)}%`;
-    const h2 = innerEl.scrollHeight;
-    if (h2 > 0) {
-      s = Math.min(1, Math.max(0.2, targetH / h2));
-      if (s >= 0.995) {
-        innerEl.style.width = '100%';
+      const h1 = innerEl.scrollHeight;
+      if (h1 <= availH + 1) {
         innerEl.style.minHeight = `${availH}px`;
-        innerEl.style.transform = '';
         return;
       }
+
+      const targetH = availH * 0.975;
+      let s = Math.max(0.2, Math.min(1, targetH / h1));
+
       innerEl.style.width = `${(100 / s).toFixed(4)}%`;
-      const h3 = innerEl.scrollHeight;
-      if (h3 > 0) {
-        s = Math.min(1, Math.max(0.2, targetH / h3));
+      const h2 = innerEl.scrollHeight;
+      if (h2 > 0) {
+        s = Math.min(1, Math.max(0.2, targetH / h2));
+        if (s >= 0.995) {
+          innerEl.style.width = '100%';
+          innerEl.style.minHeight = `${availH}px`;
+          innerEl.style.transform = '';
+          return;
+        }
         innerEl.style.width = `${(100 / s).toFixed(4)}%`;
+        if (h2 * s > availH * 1.005) {
+          const h3 = innerEl.scrollHeight;
+          if (h3 > 0) {
+            s = Math.min(1, Math.max(0.2, targetH / h3));
+            innerEl.style.width = `${(100 / s).toFixed(4)}%`;
+          }
+        }
       }
-    }
 
-    const unscaledMinH = Math.floor(targetH / s);
-    innerEl.style.minHeight = `${unscaledMinH}px`;
-    const finalUnscaledH = Math.max(innerEl.scrollHeight, unscaledMinH);
-    const scaledH = Math.ceil(finalUnscaledH * s);
+      const unscaledMinH = Math.floor(targetH / s);
+      innerEl.style.minHeight = `${unscaledMinH}px`;
+      const finalUnscaledH = Math.max(innerEl.scrollHeight, unscaledMinH);
+      const scaledH = Math.ceil(finalUnscaledH * s);
 
-    boxEl.style.height = `${scaledH + 2}px`;
-    boxEl.style.overflow = 'hidden';
-    innerEl.style.transform = `scale(${s.toFixed(5)})`;
+      boxEl.style.height = `${scaledH + 2}px`;
+      boxEl.style.overflow = 'hidden';
+      innerEl.style.transform = `scale(${s.toFixed(5)})`;
 
-    if (scaledH > availH * 1.06) {
-      outerEl.style.breakInside = 'auto';
-      outerEl.style.pageBreakInside = 'auto';
+      if (scaledH > availH * 1.06) {
+        outerEl.style.breakInside = 'auto';
+        outerEl.style.pageBreakInside = 'auto';
+      }
+    } finally {
+      isFittingRef.current = false;
     }
   }, [sheetMinHeight]);
 
   useLayoutEffect(() => {
     fitPage();
-  });
+  }, [fitPage, children]);
 
   useEffect(() => {
     const boxEl = boxRef.current;
@@ -185,6 +197,10 @@ const AutoFitSingleA4Page: React.FC<AutoFitSingleA4PageProps> = ({
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
       ro = new ResizeObserver(() => {
+        if (isFittingRef.current) return;
+        const nextW = boxEl.clientWidth;
+        if (nextW <= 0 || Math.abs(nextW - lastBoxWidthRef.current) < 1) return;
+        lastBoxWidthRef.current = nextW;
         fitPage();
       });
       ro.observe(boxEl);
@@ -248,7 +264,7 @@ const AutoFitSingleA4Page: React.FC<AutoFitSingleA4PageProps> = ({
   );
 };
 
-export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring, sheetRef }) => {
+export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, proctoring, sheetRef }) => {
   const { lang, dir, isRtl, t, defaults, localizeText, formatNum } = useLanguage();
   const extra = SHEET_EXTRA_COPY[lang];
   const formMeta = getExamFormMeta(lang);
@@ -3051,6 +3067,6 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
       {renderPaginatedStandardSheets()}
     </div>
   );
-};
+});
 
 
