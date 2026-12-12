@@ -125,7 +125,75 @@ const AutoFitSingleA4Page: React.FC<AutoFitSingleA4PageProps> = ({
         (parseFloat(cs.paddingBottom) || 0) +
         (parseFloat(cs.borderTopWidth) || 0) +
         (parseFloat(cs.borderBottomWidth) || 0);
-      const availH = Math.max(240, sheetMinHeight - (padAndBorderY > 0 ? padAndBorderY : 36));
+      const availH = Math.max(240, sheetMinHeight - (padAndBorderY > 0 ? padAndBorderY : 24));
+
+      const fillTables = Array.from(
+        innerEl.querySelectorAll<HTMLTableElement>('table[data-autofit-fill="true"]')
+      );
+
+      for (const tbl of fillTables) {
+        for (const tb of Array.from(tbl.tBodies)) {
+          for (const tr of Array.from(tb.rows)) {
+            tr.style.height = '';
+          }
+        }
+      }
+
+      const distributeSlackToTables = (availTargetH: number) => {
+        if (fillTables.length === 0) return;
+        const curH = innerEl.scrollHeight;
+        const slack = Math.floor(availTargetH - curH);
+        if (slack <= 2) return;
+
+        if (fillTables.length === 1) {
+          const tbl = fillTables[0];
+          const rows = Array.from(tbl.tBodies).flatMap((tb) => Array.from(tb.rows));
+          if (rows.length === 0) return;
+          const baseHeights = rows.map((tr) => tr.offsetHeight);
+          const extraEach = Math.floor(slack / rows.length);
+          const remainder = slack - extraEach * rows.length;
+          rows.forEach((tr, i) => {
+            const targetH = Math.max(
+              0,
+              Math.floor(baseHeights[i] + extraEach + (i < remainder ? 1 : 0))
+            );
+            if (targetH > 0) tr.style.height = `${targetH}px`;
+          });
+          const afterH = innerEl.scrollHeight;
+          if (afterH > availTargetH) {
+            const over = Math.ceil(afterH - availTargetH);
+            const trimEach = Math.floor(over / rows.length);
+            const trimRem = over - trimEach * rows.length;
+            rows.forEach((tr, i) => {
+              const cur = parseFloat(tr.style.height) || baseHeights[i];
+              const adj = Math.max(
+                Math.floor(baseHeights[i]),
+                cur - trimEach - (i < trimRem ? 1 : 0)
+              );
+              tr.style.height = `${adj}px`;
+            });
+          }
+        } else {
+          const tableHeights = fillTables.map((t) => t.offsetHeight);
+          const maxTableH = Math.max(...tableHeights);
+          fillTables.forEach((tbl, tIdx) => {
+            const colSlack = slack + Math.max(0, Math.floor(maxTableH - tableHeights[tIdx]));
+            const rows = Array.from(tbl.tBodies).flatMap((tb) => Array.from(tb.rows));
+            if (rows.length > 0 && colSlack > 2) {
+              const baseHeights = rows.map((tr) => tr.offsetHeight);
+              const extraEach = Math.floor(colSlack / rows.length);
+              const remainder = colSlack - extraEach * rows.length;
+              rows.forEach((tr, i) => {
+                const targetH = Math.max(
+                  0,
+                  Math.floor(baseHeights[i] + extraEach + (i < remainder ? 1 : 0))
+                );
+                if (targetH > 0) tr.style.height = `${targetH}px`;
+              });
+            }
+          });
+        }
+      };
 
       boxEl.style.height = '';
       boxEl.style.overflow = 'visible';
@@ -138,7 +206,7 @@ const AutoFitSingleA4Page: React.FC<AutoFitSingleA4PageProps> = ({
       innerEl.style.right = '';
       innerEl.style.width = '100%';
       innerEl.style.minHeight = '0px';
-      innerEl.style.flex = '1 0 auto';
+      innerEl.style.flex = '0 0 auto';
       innerEl.style.transform = '';
       innerEl.style.transformOrigin = 'top left';
       outerEl.style.breakInside = 'avoid';
@@ -151,6 +219,8 @@ const AutoFitSingleA4Page: React.FC<AutoFitSingleA4PageProps> = ({
 
       const h1 = measureAtScale(1);
       if (h1 <= availH + 1) {
+        distributeSlackToTables(availH);
+        innerEl.style.flex = '1 0 auto';
         innerEl.style.minHeight = `${availH}px`;
         return;
       }
@@ -184,6 +254,7 @@ const AutoFitSingleA4Page: React.FC<AutoFitSingleA4PageProps> = ({
       innerEl.style.width = `${(100 / bestS).toFixed(4)}%`;
       innerEl.style.flex = '0 0 auto';
       const unscaledMinH = Math.floor(availH / bestS);
+      distributeSlackToTables(Math.floor((availH * 0.994) / bestS));
       innerEl.style.minHeight = `${unscaledMinH}px`;
       const finalUnscaledH = Math.max(innerEl.scrollHeight, unscaledMinH);
       const scaledH = Math.ceil(finalUnscaledH * bestS);
@@ -211,6 +282,7 @@ const AutoFitSingleA4Page: React.FC<AutoFitSingleA4PageProps> = ({
   useEffect(() => {
     const boxEl = boxRef.current;
     if (!boxEl) return;
+    let cancelled = false;
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
       ro = new ResizeObserver(() => {
@@ -222,8 +294,14 @@ const AutoFitSingleA4Page: React.FC<AutoFitSingleA4PageProps> = ({
       });
       ro.observe(boxEl);
     }
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      document.fonts.ready.then(() => {
+        if (!cancelled) fitPage();
+      });
+    }
     window.addEventListener('beforeprint', fitPage);
     return () => {
+      cancelled = true;
       if (ro) ro.disconnect();
       window.removeEventListener('beforeprint', fitPage);
     };
@@ -327,7 +405,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
 
   const isPortrait = state.orientation === 'portrait';
   const sheetWidth = isPortrait ? 780 : 1080;
-  const sheetMinHeight = isPortrait ? 1103 : 764;
+  const sheetMinHeight = isPortrait ? 1098 : 752;
   const activeMeta = formMeta.find((m) => m.id === state.activeForm) ?? formMeta[0];
   const resolvedFormTitle =
     state.customTitles?.[state.activeForm]?.trim() || activeMeta.fullTitle;
@@ -578,7 +656,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
       ? Math.max(14, Math.min(state.minBlankWriteHeight, dhPerRow - 2))
       : isDenseDay
       ? Math.max(20, Math.min(state.minBlankWriteHeight, dhPerRow - 2))
-      : Math.min(110, Math.max(state.minBlankWriteHeight, dhPerRow - 2));
+      : Math.max(state.minBlankWriteHeight, dhPerRow - 2);
     const dayCellStyle: React.CSSProperties = {
       ...cellStyle,
       padding: `${isVeryDenseDay ? 1.5 : isDenseDay ? Math.min(state.rowPadding, 3) : state.rowPadding}px ${isPortrait ? 3 : 5}px`,
@@ -654,6 +732,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
           </div>
 
           <table
+            data-autofit-fill="true"
             style={{
               width: '100%',
               borderCollapse: 'collapse',
@@ -862,14 +941,14 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
             </tbody>
           </table>
 
+        </div>
+
+        <div style={{ marginTop: isVeryDenseDay ? '5px' : isDenseDay ? '8px' : '10px' }}>
           {page.note && (
-            <div style={{ marginTop: isVeryDenseDay ? '5px' : '8px' }}>
+            <div style={{ marginBottom: isVeryDenseDay ? '5px' : '8px' }}>
               {renderNoteBox(page.note, isDenseDay)}
             </div>
           )}
-        </div>
-
-        <div style={{ marginTop: isVeryDenseDay ? '5px' : isDenseDay ? '8px' : '14px' }}>
           {renderStandardFooter(extra.dailyIssuerMember, isDenseDay)}
           <div
             style={{
@@ -928,7 +1007,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
       ? Math.max(14, Math.min(state.minBlankWriteHeight, absPerRow - 2))
       : isDense
       ? Math.max(20, Math.min(state.minBlankWriteHeight, absPerRow - 2))
-      : Math.min(110, Math.max(state.minBlankWriteHeight, absPerRow - 2));
+      : Math.max(state.minBlankWriteHeight, absPerRow - 2);
     const pageCellStyle: React.CSSProperties = {
       ...cellStyle,
       padding: `${isVeryDense ? 1.5 : isDense ? Math.min(state.rowPadding, 3) : state.rowPadding}px ${isPortrait ? 3 : 5}px`,
@@ -1021,6 +1100,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
 
             return (
               <table
+                data-autofit-fill="true"
                 style={{
                   width: '100%',
                   borderCollapse: 'collapse',
@@ -1260,14 +1340,14 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
             );
           })()}
 
+        </div>
+
+        <div style={{ marginTop: isVeryDense ? '5px' : isDense ? '8px' : '10px' }}>
           {(page.note || state.absences.note) && (
-            <div style={{ marginTop: isVeryDense ? '5px' : '8px' }}>
+            <div style={{ marginBottom: isVeryDense ? '5px' : '8px' }}>
               {renderNoteBox(page.note || state.absences.note, isDense)}
             </div>
           )}
-        </div>
-
-        <div style={{ marginTop: isVeryDense ? '5px' : isDense ? '8px' : '14px' }}>
           {renderStandardFooter(localizeText(state.absences.committeeRepName), isDense)}
           <div
             style={{
@@ -1324,7 +1404,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
       ? Math.max(14, Math.min(state.minBlankWriteHeight, perRow - 2))
       : isDense
       ? Math.max(20, Math.min(state.minBlankWriteHeight, perRow - 2))
-      : Math.min(110, Math.max(state.minBlankWriteHeight, perRow - 2));
+      : Math.max(state.minBlankWriteHeight, perRow - 2);
     const useAutoCellH = useTwoColumns || isVeryDense || totalRows >= 12;
     const combinedCellStyle: React.CSSProperties = {
       ...cellStyle,
@@ -1369,6 +1449,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
 
     const renderCombinedTable = (subset: SectorAbsencePage[], startHallIdx: number) => (
       <table
+        data-autofit-fill="true"
         style={{
           width: '100%',
           borderCollapse: 'collapse',
@@ -1614,14 +1695,14 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
             renderCombinedTable(pages, 0)
           )}
 
+        </div>
+
+        <div style={{ marginTop: isVeryDense ? '5px' : isDense ? '8px' : '10px' }}>
           {state.absences.note && (
-            <div style={{ marginTop: isVeryDense ? '5px' : '8px' }}>
+            <div style={{ marginBottom: isVeryDense ? '5px' : '8px' }}>
               {renderNoteBox(state.absences.note, isDense)}
             </div>
           )}
-        </div>
-
-        <div style={{ marginTop: isVeryDense ? '5px' : isDense ? '8px' : '14px' }}>
           {renderStandardFooter(localizeText(state.absences.committeeRepName), isDense)}
           <div
             style={{
@@ -2179,10 +2260,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
     const isDense = perRowBudget < Math.max(32, state.minBlankWriteHeight);
 
     if (!isDense) {
-      const expandedRowHeight = Math.min(
-        110,
-        Math.max(state.minBlankWriteHeight, perRowBudget - 2)
-      );
+      const expandedRowHeight = Math.max(state.minBlankWriteHeight, perRowBudget - 2);
       return {
         compactChrome: false,
         sheetPadding: isPortrait ? '10px 12px' : '10px 14px',
@@ -2300,15 +2378,15 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
             >
               <div>
                 {renderOfficialHeader(undefined, pageBadge, layout.compactChrome)}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: `${layout.contentGap}px` }}>
-                  <table
-                    style={{
-                      width: '100%',
-                      borderCollapse: 'collapse',
-                      tableLayout: 'fixed',
-                      fontSize: `${layout.tableFontSize}px`,
-                    }}
-                  >
+                <table
+                  data-autofit-fill="true"
+                  style={{
+                    width: '100%',
+                    borderCollapse: 'collapse',
+                    tableLayout: 'fixed',
+                    fontSize: `${layout.tableFontSize}px`,
+                  }}
+                >
                     <thead style={{ display: 'table-header-group' }}>
                       <tr>
                         <th style={{ ...layout.pageThStyle, width: '13%' }}>{auditFields.subject}</th>
@@ -2385,37 +2463,76 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
                       ))}
                     </tbody>
                   </table>
+              </div>
 
-                  {isLast && renderNoteBox(state.audit.note, layout.compactChrome)}
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: `${layout.contentGap}px`,
+                  marginTop: `${layout.bottomMarginTop}px`,
+                }}
+              >
+                {isLast && renderNoteBox(state.audit.note, layout.compactChrome)}
 
-                  {isLast && (
+                {isLast && (
+                  <div
+                    style={{
+                      borderTop: `1.5px solid ${palette.border}`,
+                      paddingTop: layout.compactChrome ? '8px' : '12px',
+                    }}
+                  >
                     <div
                       style={{
-                        borderTop: `1.5px solid ${palette.border}`,
-                        paddingTop: layout.compactChrome ? '8px' : '12px',
+                        fontWeight: 700,
+                        color: palette.primary,
+                        marginBottom: layout.compactChrome ? '6px' : '10px',
+                        fontSize: `${layout.compactChrome ? Math.max(10.5, state.fontSize - 1) : state.fontSize}px`,
+                      }}
+                    >
+                      {t.examForms.sheet.committeeMembersTitle}
+                    </div>
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: `repeat(${colsPerRow}, 1fr)`,
+                        gap: layout.compactChrome ? '8px' : '12px',
                       }}
                     >
                       <div
                         style={{
-                          fontWeight: 700,
-                          color: palette.primary,
-                          marginBottom: layout.compactChrome ? '6px' : '10px',
-                          fontSize: `${layout.compactChrome ? Math.max(10.5, state.fontSize - 1) : state.fontSize}px`,
-                        }}
-                      >
-                        {t.examForms.sheet.committeeMembersTitle}
-                      </div>
-                      <div
-                        style={{
-                          display: 'grid',
-                          gridTemplateColumns: `repeat(${colsPerRow}, 1fr)`,
-                          gap: layout.compactChrome ? '8px' : '12px',
+                          border: `1.5px solid ${palette.accent}`,
+                          backgroundColor: palette.softBg,
+                          borderRadius: '6px',
+                          padding: layout.compactChrome ? '6px 8px' : '10px',
+                          minHeight: layout.compactChrome ? '50px' : '76px',
+                          textAlign: 'center',
                         }}
                       >
                         <div
                           style={{
-                            border: `1.5px solid ${palette.accent}`,
-                            backgroundColor: palette.softBg,
+                            fontWeight: 700,
+                            color: palette.primary,
+                            fontSize: layout.compactChrome ? '11px' : '12px',
+                          }}
+                        >
+                          {localizeText(state.audit.chairName)}
+                        </div>
+                        <div
+                          style={{
+                            marginTop: layout.compactChrome ? '14px' : '28px',
+                            fontSize: layout.compactChrome ? '10px' : '11px',
+                            color: '#475569',
+                          }}
+                        >
+                          {extra.nameAndSign}: ...........................
+                        </div>
+                      </div>
+                      {state.audit.members.map((member, i) => (
+                        <div
+                          key={i}
+                          style={{
+                            border: `1px solid ${palette.border}`,
                             borderRadius: '6px',
                             padding: layout.compactChrome ? '6px 8px' : '10px',
                             minHeight: layout.compactChrome ? '50px' : '76px',
@@ -2429,75 +2546,43 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
                               fontSize: layout.compactChrome ? '11px' : '12px',
                             }}
                           >
-                            {localizeText(state.audit.chairName)}
+                            {localizeText(member)}
                           </div>
                           <div
                             style={{
                               marginTop: layout.compactChrome ? '14px' : '28px',
                               fontSize: layout.compactChrome ? '10px' : '11px',
-                              color: '#475569',
+                              color: '#64748b',
                             }}
                           >
                             {extra.nameAndSign}: ...........................
                           </div>
                         </div>
-                        {state.audit.members.map((member, i) => (
-                          <div
-                            key={i}
-                            style={{
-                              border: `1px solid ${palette.border}`,
-                              borderRadius: '6px',
-                              padding: layout.compactChrome ? '6px 8px' : '10px',
-                              minHeight: layout.compactChrome ? '50px' : '76px',
-                              textAlign: 'center',
-                            }}
-                          >
-                            <div
-                              style={{
-                                fontWeight: 700,
-                                color: palette.primary,
-                                fontSize: layout.compactChrome ? '11px' : '12px',
-                              }}
-                            >
-                              {localizeText(member)}
-                            </div>
-                            <div
-                              style={{
-                                marginTop: layout.compactChrome ? '14px' : '28px',
-                                fontSize: layout.compactChrome ? '10px' : '11px',
-                                color: '#64748b',
-                              }}
-                            >
-                              {extra.nameAndSign}: ...........................
-                            </div>
-                          </div>
-                        ))}
-                      </div>
+                      ))}
                     </div>
-                  )}
-                </div>
-              </div>
+                  </div>
+                )}
 
-              <div
-                style={{
-                  marginTop: `${layout.bottomMarginTop}px`,
-                  paddingTop: layout.compactChrome ? '5px' : '8px',
-                  borderTop: `1px solid ${palette.border}`,
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  fontSize: '10px',
-                  color: '#64748b',
-                }}
-              >
-                <span>
-                  {t.examForms.sheet.autoRecordBadge} · A4
-                  {pages.length > 1
-                    ? ` (${t.common.pageOf} ${formatNum(pageIdx + 1)} ${t.common.from} ${formatNum(
-                        pages.length
-                      )})`
-                    : ''}
-                </span>
-                <span>{localizeText(state.header.schoolName)}</span>
+                <div
+                  style={{
+                    paddingTop: layout.compactChrome ? '5px' : '8px',
+                    borderTop: `1px solid ${palette.border}`,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    fontSize: '10px',
+                    color: '#64748b',
+                  }}
+                >
+                  <span>
+                    {t.examForms.sheet.autoRecordBadge} · A4
+                    {pages.length > 1
+                      ? ` (${t.common.pageOf} ${formatNum(pageIdx + 1)} ${t.common.from} ${formatNum(
+                          pages.length
+                        )})`
+                      : ''}
+                  </span>
+                  <span>{localizeText(state.header.schoolName)}</span>
+                </div>
               </div>
             </AutoFitSingleA4Page>
           );
@@ -2560,15 +2645,15 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
             >
               <div>
                 {renderOfficialHeader(undefined, pageBadge, layout.compactChrome)}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: `${layout.contentGap}px` }}>
-                  <table
-                    style={{
-                      width: '100%',
-                      borderCollapse: 'collapse',
-                      tableLayout: 'fixed',
-                      fontSize: `${Math.max(8.5, layout.tableFontSize - (isPortrait ? 1 : 0))}px`,
-                    }}
-                  >
+                <table
+                  data-autofit-fill="true"
+                  style={{
+                    width: '100%',
+                    borderCollapse: 'collapse',
+                    tableLayout: 'fixed',
+                    fontSize: `${Math.max(8.5, layout.tableFontSize - (isPortrait ? 1 : 0))}px`,
+                  }}
+                >
                     <thead style={{ display: 'table-header-group' }}>
                       <tr>
                         <th style={{ ...layout.pageThStyle, width: '12%' }}>
@@ -2675,32 +2760,38 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
                       ))}
                     </tbody>
                   </table>
-
-                  {isLast && renderNoteBox(state.bookletProctor.note, layout.compactChrome)}
-                  {isLast && renderStandardFooter(undefined, layout.compactChrome)}
-                </div>
               </div>
 
               <div
                 style={{
-                  marginTop: `${layout.bottomMarginTop}px`,
-                  paddingTop: layout.compactChrome ? '5px' : '8px',
-                  borderTop: `1px solid ${palette.border}`,
                   display: 'flex',
-                  justifyContent: 'space-between',
-                  fontSize: '10px',
-                  color: '#64748b',
+                  flexDirection: 'column',
+                  gap: `${layout.contentGap}px`,
+                  marginTop: `${layout.bottomMarginTop}px`,
                 }}
               >
-                <span>
-                  {t.examForms.sheet.autoRecordBadge} · A4
-                  {pages.length > 1
-                    ? ` (${t.common.pageOf} ${formatNum(pageIdx + 1)} ${t.common.from} ${formatNum(
-                        pages.length
-                      )})`
-                    : ''}
-                </span>
-                <span>{localizeText(state.header.schoolName)}</span>
+                {isLast && renderNoteBox(state.bookletProctor.note, layout.compactChrome)}
+                {isLast && renderStandardFooter(undefined, layout.compactChrome)}
+                <div
+                  style={{
+                    paddingTop: layout.compactChrome ? '5px' : '8px',
+                    borderTop: `1px solid ${palette.border}`,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    fontSize: '10px',
+                    color: '#64748b',
+                  }}
+                >
+                  <span>
+                    {t.examForms.sheet.autoRecordBadge} · A4
+                    {pages.length > 1
+                      ? ` (${t.common.pageOf} ${formatNum(pageIdx + 1)} ${t.common.from} ${formatNum(
+                          pages.length
+                        )})`
+                      : ''}
+                  </span>
+                  <span>{localizeText(state.header.schoolName)}</span>
+                </div>
               </div>
             </AutoFitSingleA4Page>
           );
@@ -2763,15 +2854,15 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
             >
               <div>
                 {renderOfficialHeader(undefined, pageBadge, layout.compactChrome)}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: `${layout.contentGap}px` }}>
-                  <table
-                    style={{
-                      width: '100%',
-                      borderCollapse: 'collapse',
-                      tableLayout: 'fixed',
-                      fontSize: `${Math.max(8.5, layout.tableFontSize - (isPortrait ? 1 : 0))}px`,
-                    }}
-                  >
+                <table
+                  data-autofit-fill="true"
+                  style={{
+                    width: '100%',
+                    borderCollapse: 'collapse',
+                    tableLayout: 'fixed',
+                    fontSize: `${Math.max(8.5, layout.tableFontSize - (isPortrait ? 1 : 0))}px`,
+                  }}
+                >
                     <thead style={{ display: 'table-header-group' }}>
                       <tr>
                         <th style={{ ...layout.pageThStyle, width: '4%' }}>{t.common.numberSign}</th>
@@ -2881,32 +2972,38 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
                       ))}
                     </tbody>
                   </table>
-
-                  {isLast && renderNoteBox(state.bookletTeacher.note, layout.compactChrome)}
-                  {isLast && renderStandardFooter(undefined, layout.compactChrome)}
-                </div>
               </div>
 
               <div
                 style={{
-                  marginTop: `${layout.bottomMarginTop}px`,
-                  paddingTop: layout.compactChrome ? '5px' : '8px',
-                  borderTop: `1px solid ${palette.border}`,
                   display: 'flex',
-                  justifyContent: 'space-between',
-                  fontSize: '10px',
-                  color: '#64748b',
+                  flexDirection: 'column',
+                  gap: `${layout.contentGap}px`,
+                  marginTop: `${layout.bottomMarginTop}px`,
                 }}
               >
-                <span>
-                  {t.examForms.sheet.autoRecordBadge} · A4
-                  {pages.length > 1
-                    ? ` (${t.common.pageOf} ${formatNum(pageIdx + 1)} ${t.common.from} ${formatNum(
-                        pages.length
-                      )})`
-                    : ''}
-                </span>
-                <span>{localizeText(state.header.schoolName)}</span>
+                {isLast && renderNoteBox(state.bookletTeacher.note, layout.compactChrome)}
+                {isLast && renderStandardFooter(undefined, layout.compactChrome)}
+                <div
+                  style={{
+                    paddingTop: layout.compactChrome ? '5px' : '8px',
+                    borderTop: `1px solid ${palette.border}`,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    fontSize: '10px',
+                    color: '#64748b',
+                  }}
+                >
+                  <span>
+                    {t.examForms.sheet.autoRecordBadge} · A4
+                    {pages.length > 1
+                      ? ` (${t.common.pageOf} ${formatNum(pageIdx + 1)} ${t.common.from} ${formatNum(
+                          pages.length
+                        )})`
+                      : ''}
+                  </span>
+                  <span>{localizeText(state.header.schoolName)}</span>
+                </div>
               </div>
             </AutoFitSingleA4Page>
           );
@@ -2965,15 +3062,15 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
             >
               <div>
                 {renderOfficialHeader(undefined, pageBadge, layout.compactChrome)}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: `${layout.contentGap}px` }}>
-                  <table
-                    style={{
-                      width: '100%',
-                      borderCollapse: 'collapse',
-                      tableLayout: 'fixed',
-                      fontSize: `${layout.tableFontSize}px`,
-                    }}
-                  >
+                <table
+                  data-autofit-fill="true"
+                  style={{
+                    width: '100%',
+                    borderCollapse: 'collapse',
+                    tableLayout: 'fixed',
+                    fontSize: `${layout.tableFontSize}px`,
+                  }}
+                >
                     <thead style={{ display: 'table-header-group' }}>
                       <tr>
                         <th style={{ ...layout.pageThStyle, width: '14%' }}>{qFields.subject}</th>
@@ -3044,36 +3141,42 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
                       ))}
                     </tbody>
                   </table>
-
-                  {isLast && renderNoteBox(state.questions.note, layout.compactChrome)}
-                  {isLast &&
-                    renderStandardFooter(
-                      localizeText(state.questions.receiverCommitteeName),
-                      layout.compactChrome
-                    )}
-                </div>
               </div>
 
               <div
                 style={{
-                  marginTop: `${layout.bottomMarginTop}px`,
-                  paddingTop: layout.compactChrome ? '5px' : '8px',
-                  borderTop: `1px solid ${palette.border}`,
                   display: 'flex',
-                  justifyContent: 'space-between',
-                  fontSize: '10px',
-                  color: '#64748b',
+                  flexDirection: 'column',
+                  gap: `${layout.contentGap}px`,
+                  marginTop: `${layout.bottomMarginTop}px`,
                 }}
               >
-                <span>
-                  {t.examForms.sheet.autoRecordBadge} · A4
-                  {pages.length > 1
-                    ? ` (${t.common.pageOf} ${formatNum(pageIdx + 1)} ${t.common.from} ${formatNum(
-                        pages.length
-                      )})`
-                    : ''}
-                </span>
-                <span>{localizeText(state.header.schoolName)}</span>
+                {isLast && renderNoteBox(state.questions.note, layout.compactChrome)}
+                {isLast &&
+                  renderStandardFooter(
+                    localizeText(state.questions.receiverCommitteeName),
+                    layout.compactChrome
+                  )}
+                <div
+                  style={{
+                    paddingTop: layout.compactChrome ? '5px' : '8px',
+                    borderTop: `1px solid ${palette.border}`,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    fontSize: '10px',
+                    color: '#64748b',
+                  }}
+                >
+                  <span>
+                    {t.examForms.sheet.autoRecordBadge} · A4
+                    {pages.length > 1
+                      ? ` (${t.common.pageOf} ${formatNum(pageIdx + 1)} ${t.common.from} ${formatNum(
+                          pages.length
+                        )})`
+                      : ''}
+                  </span>
+                  <span>{localizeText(state.header.schoolName)}</span>
+                </div>
               </div>
             </AutoFitSingleA4Page>
           );
