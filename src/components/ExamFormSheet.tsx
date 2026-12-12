@@ -129,12 +129,16 @@ const AutoFitSingleA4Page: React.FC<AutoFitSingleA4PageProps> = ({
 
       boxEl.style.height = '';
       boxEl.style.overflow = 'visible';
+      boxEl.style.flex = '1 0 auto';
+      boxEl.style.display = 'flex';
+      boxEl.style.flexDirection = 'column';
       innerEl.style.position = 'relative';
       innerEl.style.top = '';
       innerEl.style.left = '';
       innerEl.style.right = '';
       innerEl.style.width = '100%';
       innerEl.style.minHeight = '0px';
+      innerEl.style.flex = '1 0 auto';
       innerEl.style.transform = '';
       innerEl.style.transformOrigin = 'top left';
       outerEl.style.breakInside = 'avoid';
@@ -151,7 +155,7 @@ const AutoFitSingleA4Page: React.FC<AutoFitSingleA4PageProps> = ({
         return;
       }
 
-      const targetH = availH * 0.975;
+      const targetH = availH * 0.992;
       let lo = 0.15;
       let hi = 0.985;
       let bestS = lo;
@@ -178,12 +182,15 @@ const AutoFitSingleA4Page: React.FC<AutoFitSingleA4PageProps> = ({
       }
 
       innerEl.style.width = `${(100 / bestS).toFixed(4)}%`;
-      const unscaledMinH = Math.floor(targetH / bestS);
+      innerEl.style.flex = '0 0 auto';
+      const unscaledMinH = Math.floor(availH / bestS);
       innerEl.style.minHeight = `${unscaledMinH}px`;
       const finalUnscaledH = Math.max(innerEl.scrollHeight, unscaledMinH);
       const scaledH = Math.ceil(finalUnscaledH * bestS);
 
-      boxEl.style.height = `${Math.min(availH, scaledH + 2)}px`;
+      boxEl.style.flex = '0 0 auto';
+      boxEl.style.display = 'block';
+      boxEl.style.height = `${Math.min(availH, scaledH)}px`;
       boxEl.style.overflow = 'hidden';
       innerEl.style.transform = `scale(${bestS.toFixed(5)})`;
 
@@ -230,6 +237,8 @@ const AutoFitSingleA4Page: React.FC<AutoFitSingleA4PageProps> = ({
       style={{
         position: 'relative',
         overflow: 'visible',
+        display: 'flex',
+        flexDirection: 'column',
         width: `${sheetWidth}px`,
         minHeight: `${sheetMinHeight}px`,
         height: 'auto',
@@ -250,6 +259,9 @@ const AutoFitSingleA4Page: React.FC<AutoFitSingleA4PageProps> = ({
         dir="ltr"
         style={{
           position: 'relative',
+          flex: '1 0 auto',
+          display: 'flex',
+          flexDirection: 'column',
           width: '100%',
           overflow: 'visible',
         }}
@@ -262,8 +274,9 @@ const AutoFitSingleA4Page: React.FC<AutoFitSingleA4PageProps> = ({
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
+            flex: '1 0 auto',
             width: '100%',
-            minHeight: `${Math.max(240, sheetMinHeight - 40)}px`,
+            minHeight: `${Math.max(240, sheetMinHeight - 24)}px`,
             transformOrigin: 'top left',
           }}
         >
@@ -314,7 +327,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
 
   const isPortrait = state.orientation === 'portrait';
   const sheetWidth = isPortrait ? 780 : 1080;
-  const sheetMinHeight = isPortrait ? 1105 : 762;
+  const sheetMinHeight = isPortrait ? 1103 : 764;
   const activeMeta = formMeta.find((m) => m.id === state.activeForm) ?? formMeta[0];
   const resolvedFormTitle =
     state.customTitles?.[state.activeForm]?.trim() || activeMeta.fullTitle;
@@ -551,7 +564,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
     );
     const dhAvailBody = Math.max(
       220,
-      sheetMinHeight - 36 - (hasCenterLogo ? 124 : 84) - 40 - 46 - (page.note ? 32 : 0) - 108 - 22
+      sheetMinHeight - 24 - (hasCenterLogo ? 120 : 80) - 38 - 44 - (page.note ? 32 : 0) - 104 - 20
     );
     const dhPerRow = Math.floor(dhAvailBody / Math.max(1, page.rows.length));
     const isDenseDay = dhPerRow < 38 || page.rows.length > (isPortrait ? 14 : 9);
@@ -565,7 +578,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
       ? Math.max(14, Math.min(state.minBlankWriteHeight, dhPerRow - 2))
       : isDenseDay
       ? Math.max(20, Math.min(state.minBlankWriteHeight, dhPerRow - 2))
-      : Math.min(76, Math.max(state.minBlankWriteHeight, dhPerRow - 2));
+      : Math.min(110, Math.max(state.minBlankWriteHeight, dhPerRow - 2));
     const dayCellStyle: React.CSSProperties = {
       ...cellStyle,
       padding: `${isVeryDenseDay ? 1.5 : isDenseDay ? Math.min(state.rowPadding, 3) : state.rowPadding}px ${isPortrait ? 3 : 5}px`,
@@ -607,7 +620,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
         isRtl={isRtl}
         sheetWidth={sheetWidth}
         sheetMinHeight={sheetMinHeight}
-        padding={isVeryDenseDay ? '10px 14px' : isDenseDay ? '13px 16px' : '18px 22px'}
+        padding={isVeryDenseDay ? '6px 8px' : isDenseDay ? '8px 10px' : '10px 12px'}
         fontFamily={fontStack}
         borderColor={palette.strongBorder}
         pageBreakBefore={idx > 0}
@@ -895,13 +908,13 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
     const absAvailBody = Math.max(
       220,
       sheetMinHeight -
-        36 -
-        (hasCenterLogo ? 128 : 88) -
-        42 -
-        48 -
-        (page.note || state.absences.note ? 34 : 0) -
-        115 -
-        24
+        24 -
+        (hasCenterLogo ? 124 : 84) -
+        40 -
+        46 -
+        (page.note || state.absences.note ? 32 : 0) -
+        110 -
+        22
     );
     const absPerRow = Math.floor(absAvailBody / Math.max(1, page.rows.length));
     const isDense = absPerRow < 38 || page.rows.length > (isPortrait ? 14 : 9);
@@ -915,7 +928,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
       ? Math.max(14, Math.min(state.minBlankWriteHeight, absPerRow - 2))
       : isDense
       ? Math.max(20, Math.min(state.minBlankWriteHeight, absPerRow - 2))
-      : Math.min(74, Math.max(state.minBlankWriteHeight, absPerRow - 2));
+      : Math.min(110, Math.max(state.minBlankWriteHeight, absPerRow - 2));
     const pageCellStyle: React.CSSProperties = {
       ...cellStyle,
       padding: `${isVeryDense ? 1.5 : isDense ? Math.min(state.rowPadding, 3) : state.rowPadding}px ${isPortrait ? 3 : 5}px`,
@@ -939,7 +952,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
         isRtl={isRtl}
         sheetWidth={sheetWidth}
         sheetMinHeight={sheetMinHeight}
-        padding={isVeryDense ? '10px 14px' : isDense ? '13px 16px' : '18px 22px'}
+        padding={isVeryDense ? '6px 8px' : isDense ? '8px 10px' : '10px 12px'}
         fontFamily={fontStack}
         borderColor={palette.strongBorder}
         pageBreakBefore={idx > 0}
@@ -1286,13 +1299,13 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
     const availBody = Math.max(
       220,
       sheetMinHeight -
-        36 -
-        (hasCenterLogo ? 124 : 84) -
-        40 -
-        44 -
-        (state.absences.note ? 30 : 0) -
-        104 -
-        22
+        24 -
+        (hasCenterLogo ? 120 : 80) -
+        38 -
+        42 -
+        (state.absences.note ? 28 : 0) -
+        100 -
+        20
     );
     const effectiveRows = useTwoColumns ? Math.ceil(totalRows / 2) : totalRows;
     const perRow = Math.floor(availBody / Math.max(1, effectiveRows));
@@ -1311,7 +1324,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
       ? Math.max(14, Math.min(state.minBlankWriteHeight, perRow - 2))
       : isDense
       ? Math.max(20, Math.min(state.minBlankWriteHeight, perRow - 2))
-      : Math.min(68, Math.max(state.minBlankWriteHeight, perRow - 2));
+      : Math.min(110, Math.max(state.minBlankWriteHeight, perRow - 2));
     const useAutoCellH = useTwoColumns || isVeryDense || totalRows >= 12;
     const combinedCellStyle: React.CSSProperties = {
       ...cellStyle,
@@ -1577,7 +1590,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
         isRtl={isRtl}
         sheetWidth={sheetWidth}
         sheetMinHeight={sheetMinHeight}
-        padding={useTwoColumns || isVeryDense ? '10px 14px' : isDense ? '13px 16px' : '18px 22px'}
+        padding={useTwoColumns || isVeryDense ? '6px 8px' : isDense ? '8px 10px' : '10px 12px'}
         fontFamily={fontStack}
         borderColor={palette.strongBorder}
       >
@@ -1699,15 +1712,15 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
       );
     };
 
-    const outerPadding = state.orientation === 'landscape' ? '26px 34px' : '34px 36px';
+    const outerPadding = '10px 12px';
     const innerPadding =
       c.borderStyle === 'double-classic'
         ? state.orientation === 'landscape'
-          ? '26px 38px'
-          : '40px 38px'
+          ? '18px 24px'
+          : '24px 22px'
         : state.orientation === 'landscape'
-        ? '30px 40px'
-        : '44px 40px';
+        ? '22px 26px'
+        : '28px 24px';
 
     return (
       <div
@@ -2150,12 +2163,12 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
     const hasCenterLogo = Boolean(
       state.logo?.show && state.logo?.dataUrl && state.logo.position === 'center'
     );
-    const outerAndBorder = 32;
-    const headerReserve = (hasCenterLogo ? 116 : 74) + 12;
+    const outerAndBorder = 22;
+    const headerReserve = (hasCenterLogo ? 114 : 72) + 10;
     const theadReserve = Math.max(32, options.theadHeight);
-    const bottomBadgeReserve = 24;
+    const bottomBadgeReserve = 22;
     const tailReserve = isLast
-      ? (options.hasNote ? 34 : 0) + Math.round(options.footerHeight * 0.8) + 14
+      ? (options.hasNote ? 32 : 0) + Math.round(options.footerHeight * 0.8) + 12
       : 0;
 
     const availBodyHeight = Math.max(
@@ -2167,12 +2180,12 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
 
     if (!isDense) {
       const expandedRowHeight = Math.min(
-        78,
+        110,
         Math.max(state.minBlankWriteHeight, perRowBudget - 2)
       );
       return {
         compactChrome: false,
-        sheetPadding: isPortrait ? '18px 20px' : '18px 24px',
+        sheetPadding: isPortrait ? '10px 12px' : '10px 14px',
         tableFontSize: options.baseFontSize,
         pageCellStyle: {
           ...cellStyle,
@@ -2186,7 +2199,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
 
     const compactAvail = Math.max(
       220,
-      sheetMinHeight - 28 - (hasCenterLogo ? 104 : 58) - Math.max(28, options.theadHeight - 8) - 22 - (isLast ? (options.hasNote ? 28 : 0) + Math.round(options.footerHeight * 0.68) + 10 : 0)
+      sheetMinHeight - 18 - (hasCenterLogo ? 102 : 56) - Math.max(28, options.theadHeight - 8) - 20 - (isLast ? (options.hasNote ? 28 : 0) + Math.round(options.footerHeight * 0.68) + 10 : 0)
     );
     const compactBudget = Math.floor(compactAvail / Math.max(1, pageRowCount));
 
@@ -2210,7 +2223,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
 
     return {
       compactChrome: true,
-      sheetPadding: isPortrait ? '12px 14px' : '12px 18px',
+      sheetPadding: isPortrait ? '6px 8px' : '6px 10px',
       tableFontSize,
       pageCellStyle: {
         ...cellStyle,

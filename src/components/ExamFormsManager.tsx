@@ -1387,7 +1387,7 @@ export const ExamFormsManager: React.FC = () => {
         {
           format: 'a4',
           orientation: state.orientation,
-          marginMm: 6,
+          marginMm: 1.5,
         }
       );
       showToast(t.examForms.toasts.pdfOk);
@@ -3046,7 +3046,7 @@ export const ExamFormsManager: React.FC = () => {
   return (
     <div dir={dir} className="min-h-screen bg-slate-50 pb-12 print:min-h-0 print:bg-white print:pb-0">
       {/* Dynamic A4 Page Orientation */}
-      <style>{`@media print { @page { size: A4 ${state.orientation}; margin: 5mm; } }`}</style>
+      <style>{`@media print { @page { size: A4 ${state.orientation}; margin: 2mm; } }`}</style>
 
       {/* Top Action & 7-Forms Bar */}
       <div className="no-print border-b border-slate-200 bg-white">
