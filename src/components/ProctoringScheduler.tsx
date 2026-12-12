@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   AlertTriangle,
   BarChart3,
@@ -37,6 +38,7 @@ import {
   formatKurdishDate,
   generateSequentialDates,
   getWeekday,
+  triggerPrintWithPdfFallback,
 } from '../utils/exportHelpers';
 import { resolveFontStacks } from '../utils/fontRegistry';
 import { AnchoredLogo, LogoSizeControl } from './AnchoredLogo';
@@ -545,11 +547,13 @@ export const ProctoringScheduler: React.FC = () => {
 
   const handlePrint = () => {
     if (activeSubTab !== 'schedule') {
-      setActiveSubTab('schedule');
-      setTimeout(() => window.print(), 90);
-      return;
+      flushSync(() => {
+        setActiveSubTab('schedule');
+      });
     }
-    window.print();
+    triggerPrintWithPdfFallback(() => {
+      void handleDownloadPdf();
+    });
   };
 
   const handleDownloadPng = async () => {
@@ -616,6 +620,8 @@ export const ProctoringScheduler: React.FC = () => {
       .proctoring-sheet-root {
         width: 100% !important;
         max-width: none !important;
+        min-height: 0 !important;
+        border: none !important;
         padding: 8px 10px !important;
         zoom: ${printZoom};
       }
@@ -633,7 +639,7 @@ export const ProctoringScheduler: React.FC = () => {
   `;
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 print:max-w-none print:p-0 print:m-0">
       <style>{printPageStyle}</style>
 
       {/* Top Action & Sub-Navigation Toolbar */}

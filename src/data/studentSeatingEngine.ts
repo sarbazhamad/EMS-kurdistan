@@ -35,6 +35,32 @@ export function parsePlacementKey(
   return { hallId, slotIndex };
 }
 
+export function normalizeDisabledSlots(
+  raw: unknown,
+  rows: number,
+  columns: number
+): number[] {
+  if (!Array.isArray(raw)) return [];
+  const cap = Math.max(1, rows) * Math.max(1, columns);
+  const unique = new Set<number>();
+  for (const item of raw) {
+    const num = Number(item);
+    if (Number.isInteger(num) && num >= 0 && num < cap) {
+      unique.add(num);
+    }
+  }
+  return Array.from(unique).sort((a, b) => a - b);
+}
+
+export function getHallDisabledSet(hall: SeatingHall): Set<number> {
+  return new Set(normalizeDisabledSlots(hall.disabledSlots, hall.rows, hall.columns));
+}
+
+export function getHallActiveCapacity(hall: SeatingHall): number {
+  const cap = Math.max(1, hall.rows) * Math.max(1, hall.columns);
+  return Math.max(0, cap - getHallDisabledSet(hall).size);
+}
+
 export function normalizeTextKey(val: string): string {
   return (val ?? '')
     .trim()
@@ -337,6 +363,7 @@ export function sanitizePlacements(
   const hallCapMap = new Map(
     halls.map((h) => [h.id, Math.max(1, h.rows) * Math.max(1, h.columns)])
   );
+  const hallDisabledMap = new Map(halls.map((h) => [h.id, getHallDisabledSet(h)]));
   const seenStudents = new Set<string>();
   const cleaned: SeatingPlacements = {};
 
@@ -345,6 +372,7 @@ export function sanitizePlacements(
     if (!parsed) continue;
     const cap = hallCapMap.get(parsed.hallId);
     if (!cap || parsed.slotIndex >= cap) continue;
+    if (hallDisabledMap.get(parsed.hallId)?.has(parsed.slotIndex)) continue;
     if (!validStudentIds.has(studentId)) continue;
     if (seenStudents.has(studentId)) continue;
     seenStudents.add(studentId);
@@ -364,21 +392,26 @@ export function normalizeStudentSeatingState(
 
   const halls: SeatingHall[] =
     Array.isArray(obj.halls) && obj.halls.length > 0
-      ? obj.halls.map((h, idx) => ({
-          id: typeof h.id === 'string' && h.id ? h.id : `hall_${idx + 1}`,
-          name:
-            typeof h.name === 'string' && h.name.trim()
-              ? h.name.trim()
-              : `${lang === 'en' ? 'Hall' : 'هۆڵی'} ${formatDigits(idx + 1, lang)}`,
-          rows: Math.max(1, Math.min(30, Number(h.rows) || 4)),
-          columns: Math.max(1, Math.min(10, Number(h.columns) || 4)),
-          doorPosition:
-            h.doorPosition === 'left' ||
-            h.doorPosition === 'center' ||
-            h.doorPosition === 'none'
-              ? h.doorPosition
-              : 'right',
-        }))
+      ? obj.halls.map((h, idx) => {
+          const rows = Math.max(1, Math.min(30, Number(h.rows) || 4));
+          const columns = Math.max(1, Math.min(10, Number(h.columns) || 4));
+          return {
+            id: typeof h.id === 'string' && h.id ? h.id : `hall_${idx + 1}`,
+            name:
+              typeof h.name === 'string' && h.name.trim()
+                ? h.name.trim()
+                : `${lang === 'en' ? 'Hall' : 'هۆڵی'} ${formatDigits(idx + 1, lang)}`,
+            rows,
+            columns,
+            doorPosition:
+              h.doorPosition === 'left' ||
+              h.doorPosition === 'center' ||
+              h.doorPosition === 'none'
+                ? h.doorPosition
+                : 'right',
+            disabledSlots: normalizeDisabledSlots(h.disabledSlots, rows, columns),
+          };
+        })
       : fallback.halls;
 
   const students: SeatingStudent[] = Array.isArray(obj.students)
@@ -600,9 +633,11 @@ export function distributeStudentsIntoPlacements(params: {
     const rows = Math.max(1, hall.rows);
     const cols = Math.max(1, hall.columns);
     const capacity = rows * cols;
+    const disabledSet = getHallDisabledSet(hall);
 
     for (let slotIdx = 0; slotIdx < capacity; slotIdx += 1) {
       if (pool.length === 0) break;
+      if (disabledSet.has(slotIdx)) continue;
       const key = makePlacementKey(hall.id, slotIdx);
       if (workingPlacements[key]) continue;
 
@@ -649,7 +684,9 @@ export function computeHallSummary(
 ): HallComputedSummary {
   const rows = Math.max(1, hall.rows);
   const cols = Math.max(1, hall.columns);
-  const capacity = rows * cols;
+  const rawCapacity = rows * cols;
+  const disabledSet = getHallDisabledSet(hall);
+  const capacity = Math.max(0, rawCapacity - disabledSet.size);
 
   let seatedCount = 0;
   let adjacentConflicts = 0;
@@ -661,6 +698,7 @@ export function computeHallSummary(
   for (let r = 0; r < rows; r += 1) {
     for (let c = 0; c < cols; c += 1) {
       const idx = r * cols + c;
+      if (disabledSet.has(idx)) continue;
       const stuId = placements[makePlacementKey(hall.id, idx)];
       if (!stuId) continue;
       const stu = studentMap.get(stuId);
@@ -759,7 +797,9 @@ export function exportStudentSeatingCsv(
   let globalDesk = 0;
   for (const hall of state.halls) {
     const cap = Math.max(1, hall.rows) * Math.max(1, hall.columns);
+    const disabledSet = getHallDisabledSet(hall);
     for (let i = 0; i < cap; i += 1) {
+      if (disabledSet.has(i)) continue;
       globalDesk += 1;
       const stuId = state.placements[makePlacementKey(hall.id, i)];
       if (!stuId) continue;
@@ -832,6 +872,7 @@ export function exportStudentSeatingExcel(
     .map((hall) => {
       const rows = Math.max(1, hall.rows);
       const cols = Math.max(1, hall.columns);
+      const disabledSet = getHallDisabledSet(hall);
       const summary = computeHallSummary(hall, state.placements, studentMap);
 
       let gridRowsHtml = '';
@@ -839,6 +880,10 @@ export function exportStudentSeatingExcel(
         let cellsHtml = '';
         for (let c = 0; c < cols; c += 1) {
           const idx = r * cols + c;
+          if (disabledSet.has(idx)) {
+            cellsHtml += `<td style="border:0;padding:8px;background:#ffffff;"></td>`;
+            continue;
+          }
           const deskNum = state.continuousDeskNumbering ? globalOffset + idx + 1 : idx + 1;
           const stuId = state.placements[makePlacementKey(hall.id, idx)];
           const stu = stuId ? studentMap.get(stuId) : undefined;

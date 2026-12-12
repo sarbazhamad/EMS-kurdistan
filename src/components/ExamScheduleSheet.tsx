@@ -78,7 +78,7 @@ export const ExamScheduleSheet: React.FC<ExamScheduleSheetProps> = ({ state, she
   const { bodyFont: fontStack, headingFont } = resolveFontStacks(design.fontFamily, lang);
 
   const sheetWidth = state.orientation === 'landscape' ? 1080 : 780;
-  const sheetMinHeight = state.orientation === 'landscape' ? 760 : 1090;
+  const sheetMinHeight = state.orientation === 'landscape' ? 762 : 1105;
 
   const headerBackground = isMinimalHeader
     ? 'transparent'
@@ -487,7 +487,7 @@ export const ExamScheduleSheet: React.FC<ExamScheduleSheetProps> = ({ state, she
     <div
       ref={sheetRef}
       dir={dir}
-      className="print-only-sheet mx-auto"
+      className="print-only-sheet exam-form-sheet mx-auto"
       style={{
         position: 'relative',
         overflow: 'hidden',

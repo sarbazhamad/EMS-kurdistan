@@ -58,13 +58,16 @@
   background: #94a3b8;
 }
 
-/* Official A4 Print Engine */
+/* Official A4 / A3 Print Engine */
 @media print {
   html,
   body {
     background: #ffffff !important;
     margin: 0 !important;
     padding: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
@@ -75,13 +78,27 @@
 
   .print-only-sheet {
     box-shadow: none !important;
-    border: none !important;
     margin: 0 !important;
     width: 100% !important;
     max-width: none !important;
-    min-height: 0 !important;
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+
+  .exam-form-sheet {
+    min-height: 97vh !important;
+    height: auto !important;
+  }
+
+  .exam-form-cover {
+    height: 97vh !important;
+    min-height: 97vh !important;
+    max-height: 97vh !important;
+  }
+
+  .print-only-sheet th,
+  .print-only-sheet td {
+    min-width: 0 !important;
   }
 
   .print-only-sheet + .print-only-sheet {
@@ -94,6 +111,7 @@
     width: 100% !important;
     height: auto !important;
     transform: none !important;
+    zoom: 1 !important;
     margin: 0 !important;
   }
 }

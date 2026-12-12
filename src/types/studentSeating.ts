@@ -18,6 +18,7 @@ export interface SeatingHall {
   rows: number;
   columns: number;
   doorPosition?: SeatingDoorPosition;
+  disabledSlots?: number[];
 }
 
 export interface SeatingHeaderConfig {

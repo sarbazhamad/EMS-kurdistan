@@ -52,6 +52,7 @@ import {
   formatKurdishDate,
   generateSequentialDates,
   getWeekday,
+  triggerPrintWithPdfFallback,
 } from '../utils/exportHelpers';
 import { ExamScheduleSheet } from './ExamScheduleSheet';
 import { FontPickerControl } from './FontPickerControl';
@@ -728,24 +729,48 @@ export const ExamScheduleBuilder: React.FC = () => {
     });
   };
 
+  const waitForNextFrames = () =>
+    new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    );
+
   // Export PNG / Print / JSON Backup
   const handleDownloadPng = async () => {
     if (!sheetRef.current) return;
+    const wasHiddenOnMobile =
+      sheetRef.current.offsetParent === null && mobileView === 'editor';
     setIsExportingPng(true);
+    if (wasHiddenOnMobile) {
+      setMobileView('preview');
+    }
     try {
+      if (wasHiddenOnMobile) {
+        await waitForNextFrames();
+      }
       await exportElementAsPng(sheetRef.current, c.pngFilename);
       showToast(t.examSchedule.toasts.pngOk);
     } catch {
       showToast(t.examSchedule.toasts.pngErr);
     } finally {
+      if (wasHiddenOnMobile) {
+        setMobileView('editor');
+      }
       setIsExportingPng(false);
     }
   };
 
   const handleDownloadPdf = async () => {
     if (!sheetRef.current) return;
+    const wasHiddenOnMobile =
+      sheetRef.current.offsetParent === null && mobileView === 'editor';
     setIsExportingPdf(true);
+    if (wasHiddenOnMobile) {
+      setMobileView('preview');
+    }
     try {
+      if (wasHiddenOnMobile) {
+        await waitForNextFrames();
+      }
       const pdfFilename = c.pngFilename.replace(/\.png$/i, '.pdf');
       await exportElementAsPdf(sheetRef.current, pdfFilename, {
         format: 'a4',
@@ -756,6 +781,9 @@ export const ExamScheduleBuilder: React.FC = () => {
     } catch {
       showToast(t.examSchedule.toasts.pdfErr);
     } finally {
+      if (wasHiddenOnMobile) {
+        setMobileView('editor');
+      }
       setIsExportingPdf(false);
     }
   };
@@ -866,10 +894,10 @@ export const ExamScheduleBuilder: React.FC = () => {
     showToast(c.autoFitApplied);
   };
 
-  const printPageCss = `@media print { @page { size: A4 ${state.orientation}; margin: 8mm; } }`;
+  const printPageCss = `@media print { @page { size: A4 ${state.orientation}; margin: 6mm; } }`;
 
   return (
-    <div dir={dir} className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
+    <div dir={dir} className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 print:max-w-none print:p-0 print:m-0">
       <style>{printPageCss}</style>
 
       {/* Top Action & Preset Bar */}
@@ -938,7 +966,7 @@ export const ExamScheduleBuilder: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => triggerPrintWithPdfFallback(() => { void handleDownloadPdf(); })}
             className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 transition-colors whitespace-nowrap cursor-pointer"
           >
             <Printer className="h-4 w-4 text-indigo-600" />
@@ -1016,7 +1044,7 @@ export const ExamScheduleBuilder: React.FC = () => {
       </div>
 
       {/* Responsive Split-Screen Workspace */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start print:block">
         {/* EDITOR PANEL - 5 Columns on Desktop */}
         <div
           className={`no-print lg:col-span-5 space-y-4 ${
@@ -2205,8 +2233,8 @@ export const ExamScheduleBuilder: React.FC = () => {
 
         {/* LIVE A4 PREVIEW - 7 Columns on Desktop */}
         <div
-          className={`lg:col-span-7 ${
-            mobileView === 'preview' ? 'block' : 'hidden lg:block'
+          className={`lg:col-span-7 print:w-full ${
+            mobileView === 'preview' ? 'block' : 'hidden lg:block print:block'
           }`}
         >
           {overflowWarning && (
@@ -2234,8 +2262,8 @@ export const ExamScheduleBuilder: React.FC = () => {
             />
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-slate-200/70 p-3 sm:p-5">
-            <div className="min-w-fit">
+          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-slate-200/70 p-3 sm:p-5 print:overflow-visible print:border-none print:bg-transparent print:p-0">
+            <div className="min-w-fit print:min-w-0 print:w-full">
               <ExamScheduleSheet state={state} sheetRef={sheetRef} />
             </div>
           </div>

@@ -1,10 +1,11 @@
 import React from 'react';
-import { DoorOpen, X } from 'lucide-react';
+import { DoorOpen, Plus, Trash2, X } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { getPresetFormPalette } from '../data/examFormsData';
 import {
   buildGradeColorMap,
   computeHallSummary,
+  getHallDisabledSet,
   makePlacementKey,
   normalizeTextKey,
 } from '../data/studentSeatingEngine';
@@ -23,6 +24,8 @@ interface StudentSeatingSheetProps {
   selectedCell?: { hallId: string; slotIndex: number } | null;
   onCellClick?: (hallId: string, slotIndex: number) => void;
   onRemoveFromCell?: (hallId: string, slotIndex: number) => void;
+  onDeleteDesk?: (hallId: string, slotIndex: number) => void;
+  onRestoreDesk?: (hallId: string, slotIndex: number) => void;
   onSwapOrMoveCells?: (
     from: { hallId: string; slotIndex: number },
     to: { hallId: string; slotIndex: number }
@@ -47,6 +50,8 @@ const SHEET_COPY: Record<
     hallCapacity: string;
     noParticipantsYet: string;
     removeTitle: string;
+    deleteDeskTitle: string;
+    restoreDeskTitle: string;
     nameAndSign: string;
     signAndStamp: string;
   }
@@ -67,6 +72,8 @@ const SHEET_COPY: Record<
     hallCapacity: 'کۆی مێز',
     noParticipantsYet: 'هێشتا هیچ خوێندکارێک لەم هۆڵە دانەنراوە.',
     removeTitle: 'لابردن و گەڕاندنەوە بۆ لیستی ماوەکان',
+    deleteDeskTitle: 'سڕینەوەی ئەم مێزە لە نەخشەی هۆڵ',
+    restoreDeskTitle: 'گەڕاندنەوەی ئەم مێزە',
     nameAndSign: 'ناو و واژۆ',
     signAndStamp: 'واژۆ و مۆر',
   },
@@ -86,6 +93,8 @@ const SHEET_COPY: Record<
     hallCapacity: 'کۆیا مێزان',
     noParticipantsYet: 'هێشتا چو قوتابی د ڤێ هۆلێ دا نەهاتینە دانان.',
     removeTitle: 'لادان و ڤەگەڕاندن بۆ لیستا ماویان',
+    deleteDeskTitle: 'ژێبرنا ڤی مێزی ژ نەخشەی',
+    restoreDeskTitle: 'ڤەگەڕاندنا ڤی مێزی',
     nameAndSign: 'ناڤ و ئیمزا',
     signAndStamp: 'ئیمزا و مۆر',
   },
@@ -105,6 +114,8 @@ const SHEET_COPY: Record<
     hallCapacity: 'السعة',
     noParticipantsYet: 'لم يتم تعيين أي طالب في هذه القاعة بعد.',
     removeTitle: 'إزالة وإرجاع لقائمة المتبقين',
+    deleteDeskTitle: 'حذف هذا المقعد من مخطط القاعة',
+    restoreDeskTitle: 'استعادة هذا المقعد',
     nameAndSign: 'الاسم والتوقيع',
     signAndStamp: 'التوقيع والختم',
   },
@@ -124,6 +135,8 @@ const SHEET_COPY: Record<
     hallCapacity: 'Capacity',
     noParticipantsYet: 'No students placed in this hall yet.',
     removeTitle: 'Remove and return to remaining list',
+    deleteDeskTitle: 'Delete this desk from the hall chart',
+    restoreDeskTitle: 'Restore this desk',
     nameAndSign: 'Name & Sign',
     signAndStamp: 'Sign & Stamp',
   },
@@ -135,6 +148,8 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
   selectedCell,
   onCellClick,
   onRemoveFromCell,
+  onDeleteDesk,
+  onRestoreDesk,
   onSwapOrMoveCells,
 }) => {
   const { lang, dir, isRtl, t, localizeText, formatNum } = useLanguage();
@@ -256,6 +271,7 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
       {renderHalls.map((hall, pageIdx) => {
         const rows = Math.max(1, hall.rows);
         const cols = Math.max(1, hall.columns);
+        const disabledSet = getHallDisabledSet(hall);
         const summary = computeHallSummary(hall, state.placements, studentMap);
         const doorPosition: SeatingDoorPosition = hall.doorPosition ?? 'right';
 
@@ -669,18 +685,46 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                   {/* Desk Cells */}
                   {Array.from({ length: cols }).map((__, cIdx) => {
                     const slotIdx = rIdx * cols + cIdx;
-                    const stuId = state.placements[makePlacementKey(hall.id, slotIdx)];
+                    const isDisabled = disabledSet.has(slotIdx);
+                    const stuId = isDisabled
+                      ? undefined
+                      : state.placements[makePlacementKey(hall.id, slotIdx)];
                     const stu = stuId ? studentMap.get(stuId) : undefined;
                     const isSelected =
+                      !isDisabled &&
                       selectedCell?.hallId === hall.id &&
                       selectedCell?.slotIndex === slotIdx;
 
                     const cellKey = makePlacementKey(hall.id, slotIdx);
-                    const isDragTarget = dragOverKey === cellKey;
+                    const isDragTarget = !isDisabled && dragOverKey === cellKey;
                     const stageColor =
                       useStageColors && stu
                         ? gradeColorMap.get(normalizeTextKey(stu.grade))
                         : undefined;
+
+                    if (isDisabled) {
+                      return (
+                        <div
+                          key={`cell_${slotIdx}`}
+                          className="group relative rounded-md min-h-0 min-w-0 overflow-hidden"
+                          style={{
+                            borderColor: 'transparent',
+                            backgroundColor: 'transparent',
+                          }}
+                        >
+                          {onRestoreDesk && (
+                            <button
+                              type="button"
+                              title={copy.restoreDeskTitle}
+                              onClick={() => onRestoreDesk(hall.id, slotIdx)}
+                              className="no-print absolute inset-0 w-full h-full rounded-md border border-dashed border-slate-300/70 bg-slate-50/40 hover:border-indigo-400 hover:bg-indigo-50/60 flex items-center justify-center text-slate-300 hover:text-indigo-600 transition-colors cursor-pointer"
+                            >
+                              <Plus className="h-3.5 w-3.5 opacity-0 group-hover:opacity-100 transition-opacity" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    }
 
                     return (
                       <div
@@ -809,12 +853,27 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                               )}
                             </>
                           ) : (
-                            <span
-                              className="flex-1 text-center text-slate-400 font-medium leading-none truncate"
-                              style={{ fontSize: `${effectiveMetaSize}px` }}
-                            >
-                              {copy.emptyDesk}
-                            </span>
+                            <>
+                              <span
+                                className="flex-1 text-center text-slate-400 font-medium leading-none truncate"
+                                style={{ fontSize: `${effectiveMetaSize}px` }}
+                              >
+                                {copy.emptyDesk}
+                              </span>
+                              {onDeleteDesk && (
+                                <button
+                                  type="button"
+                                  title={copy.deleteDeskTitle}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onDeleteDesk(hall.id, slotIdx);
+                                  }}
+                                  className="no-print opacity-0 group-hover:opacity-100 rounded p-0 text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+                                >
+                                  <Trash2 className="h-2.5 w-2.5" />
+                                </button>
+                              )}
+                            </>
                           )
                         ) : cellLayoutMode === 'compact' ? (
                           stu ? (
@@ -859,12 +918,27 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                               </div>
                             </>
                           ) : (
-                            <div
-                              className="my-auto text-center text-slate-400 font-medium leading-none"
-                              style={{ fontSize: `${effectiveMetaSize}px` }}
-                            >
-                              {copy.emptyDesk}
-                            </div>
+                            <>
+                              {onDeleteDesk && (
+                                <button
+                                  type="button"
+                                  title={copy.deleteDeskTitle}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onDeleteDesk(hall.id, slotIdx);
+                                  }}
+                                  className="no-print absolute top-0.5 left-0.5 opacity-0 group-hover:opacity-100 rounded p-0.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                                >
+                                  <Trash2 className="h-2.5 w-2.5" />
+                                </button>
+                              )}
+                              <div
+                                className="my-auto text-center text-slate-400 font-medium leading-none"
+                                style={{ fontSize: `${effectiveMetaSize}px` }}
+                              >
+                                {copy.emptyDesk}
+                              </div>
+                            </>
                           )
                         ) : (
                           <>
@@ -879,6 +953,19 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                                 className="no-print absolute top-1 left-1 opacity-60 group-hover:opacity-100 rounded p-0.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
                               >
                                 <X className="h-3 w-3" />
+                              </button>
+                            )}
+                            {!stu && onDeleteDesk && (
+                              <button
+                                type="button"
+                                title={copy.deleteDeskTitle}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onDeleteDesk(hall.id, slotIdx);
+                                }}
+                                className="no-print absolute top-1 left-1 opacity-60 group-hover:opacity-100 rounded p-0.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                              >
+                                <Trash2 className="h-3 w-3" />
                               </button>
                             )}
 

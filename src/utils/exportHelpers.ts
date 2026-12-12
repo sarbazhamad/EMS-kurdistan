@@ -529,3 +529,53 @@ export async function exportElementAsPdf(
   doc.save(filename);
 }
 
+export function triggerPrintWithPdfFallback(
+  onBlockedFallback?: () => void | Promise<void>
+): void {
+  if (typeof window === 'undefined') return;
+
+  let printStarted = false;
+  const markStarted = () => {
+    printStarted = true;
+  };
+
+  const mediaQuery =
+    typeof window.matchMedia === 'function' ? window.matchMedia('print') : null;
+  const onMediaChange = (e: MediaQueryListEvent) => {
+    if (e.matches) markStarted();
+  };
+  const onVisibilityChange = () => {
+    if (document.hidden) markStarted();
+  };
+
+  window.addEventListener('beforeprint', markStarted, { once: true });
+  document.addEventListener('visibilitychange', onVisibilityChange, { once: true });
+  if (mediaQuery?.addEventListener) {
+    mediaQuery.addEventListener('change', onMediaChange);
+  }
+
+  const startedAt = typeof performance !== 'undefined' ? performance.now() : 0;
+  try {
+    window.print();
+  } catch {
+    // Embedded webviews / sandboxed iframes may block window.print()
+  }
+  const elapsed =
+    typeof performance !== 'undefined' ? performance.now() - startedAt : 0;
+  if (elapsed > 80) {
+    markStarted();
+  }
+
+  window.setTimeout(() => {
+    window.removeEventListener('beforeprint', markStarted);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    if (mediaQuery?.removeEventListener) {
+      mediaQuery.removeEventListener('change', onMediaChange);
+    }
+    if (!printStarted && onBlockedFallback) {
+      void onBlockedFallback();
+    }
+  }, 450);
+}
+
+

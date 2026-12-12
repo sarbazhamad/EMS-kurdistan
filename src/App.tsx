@@ -133,7 +133,7 @@ function AppContent() {
   }
 
   return (
-    <div dir={dir} className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+    <div dir={dir} className="min-h-screen flex flex-col bg-slate-50 text-slate-900 print:block print:min-h-0 print:bg-white">
       {showSplash && <WelcomeSplash onComplete={handleSplashComplete} />}
 
       {/* 3-Zone Top Navigation Bar */}

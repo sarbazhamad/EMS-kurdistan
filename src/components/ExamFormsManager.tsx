@@ -80,6 +80,7 @@ import {
   exportElementAsPng,
   formatKurdishDate,
   getWeekday,
+  triggerPrintWithPdfFallback,
 } from '../utils/exportHelpers';
 import { ExamFormSheet } from './ExamFormSheet';
 import { FontPickerControl } from './FontPickerControl';
@@ -995,6 +996,8 @@ export const ExamFormsManager: React.FC = () => {
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [isExportingPng, setIsExportingPng] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [previewScale, setPreviewScale] = useState(1);
+  const [sheetNaturalHeight, setSheetNaturalHeight] = useState(0);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [proctoringSource, setProctoringSource] = useState<ProctoringState>(() =>
     loadSavedProctoringForForms(lang)
@@ -1007,9 +1010,44 @@ export const ExamFormsManager: React.FC = () => {
 
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const pdfContainerRef = useRef<HTMLDivElement | null>(null);
+  const previewFrameRef = useRef<HTMLDivElement | null>(null);
   const jsonImportRef = useRef<HTMLInputElement | null>(null);
   const logoUploadRef = useRef<HTMLInputElement | null>(null);
   const coverLogoUploadRef = useRef<HTMLInputElement | null>(null);
+
+  const baseSheetWidth = state.orientation === 'landscape' ? 1080 : 780;
+  const activePreviewScale = isExportingPdf || isExportingPng ? 1 : previewScale;
+
+  useEffect(() => {
+    const frameEl = previewFrameRef.current;
+    if (!frameEl || typeof ResizeObserver === 'undefined') return;
+    const updateScale = () => {
+      if (frameEl.clientWidth <= 0) return;
+      const style = window.getComputedStyle(frameEl);
+      const padX =
+        (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+      const avail = Math.max(240, frameEl.clientWidth - padX - 4);
+      const next = Math.min(1, Math.max(0.25, avail / baseSheetWidth));
+      setPreviewScale(next);
+    };
+    updateScale();
+    const ro = new ResizeObserver(updateScale);
+    ro.observe(frameEl);
+    return () => ro.disconnect();
+  }, [baseSheetWidth, mobileView]);
+
+  useEffect(() => {
+    const el = pdfContainerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const updateHeight = () => {
+      const h = Math.max(el.scrollHeight, el.offsetHeight);
+      if (h > 0) setSheetNaturalHeight(h);
+    };
+    updateHeight();
+    const ro = new ResizeObserver(updateHeight);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [state.activeForm, state.orientation, state.absences.pages, state.dailyHandover.pages, state.absences.printAllPages, state.dailyHandover.printAllPages, state.audit.rows.length, state.bookletProctor.rows.length, state.bookletTeacher.rows.length, state.questions.rows.length]);
 
   useEffect(() => {
     try {
@@ -1213,8 +1251,15 @@ export const ExamFormsManager: React.FC = () => {
     }
   };
 
+  const waitForUnscaledLayout = () =>
+    new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    );
+
   const handlePrint = () => {
-    window.print();
+    triggerPrintWithPdfFallback(() => {
+      void handleDownloadPdf();
+    });
   };
 
   const handleDownloadPng = async () => {
@@ -1223,8 +1268,16 @@ export const ExamFormsManager: React.FC = () => {
     const target =
       sheetCount > 1 && pdfContainerRef.current ? pdfContainerRef.current : sheetRef.current;
     if (!target) return;
+    const wasHiddenOnMobile = target.offsetParent === null && mobileView === 'editor';
     setIsExportingPng(true);
+    if (wasHiddenOnMobile) {
+      setMobileView('preview');
+    }
     try {
+      await waitForUnscaledLayout();
+      if (wasHiddenOnMobile) {
+        await waitForUnscaledLayout();
+      }
       const suffix =
         state.activeForm === 'absences' && activeAbsencePage?.sectorOrHall
           ? `-${localizeText(activeAbsencePage.sectorOrHall)}`
@@ -1237,6 +1290,9 @@ export const ExamFormsManager: React.FC = () => {
     } catch {
       showToast(t.examForms.toasts.pngErr);
     } finally {
+      if (wasHiddenOnMobile) {
+        setMobileView('editor');
+      }
       setIsExportingPng(false);
     }
   };
@@ -1244,8 +1300,16 @@ export const ExamFormsManager: React.FC = () => {
   const handleDownloadPdf = async () => {
     const target = pdfContainerRef.current ?? sheetRef.current;
     if (!target) return;
+    const wasHiddenOnMobile = target.offsetParent === null && mobileView === 'editor';
     setIsExportingPdf(true);
+    if (wasHiddenOnMobile) {
+      setMobileView('preview');
+    }
     try {
+      await waitForUnscaledLayout();
+      if (wasHiddenOnMobile) {
+        await waitForUnscaledLayout();
+      }
       const isMultiAbsence = state.activeForm === 'absences' && state.absences.printAllPages;
       const suffix =
         state.activeForm === 'absences' && !isMultiAbsence && activeAbsencePage?.sectorOrHall
@@ -1264,6 +1328,9 @@ export const ExamFormsManager: React.FC = () => {
     } catch {
       showToast(t.examForms.toasts.pdfErr);
     } finally {
+      if (wasHiddenOnMobile) {
+        setMobileView('editor');
+      }
       setIsExportingPdf(false);
     }
   };
@@ -2911,9 +2978,9 @@ export const ExamFormsManager: React.FC = () => {
     state.dailyHandover.pages[0];
 
   return (
-    <div dir={dir} className="min-h-screen bg-slate-50 pb-12">
+    <div dir={dir} className="min-h-screen bg-slate-50 pb-12 print:min-h-0 print:bg-white print:pb-0">
       {/* Dynamic A4 Page Orientation */}
-      <style>{`@media print { @page { size: A4 ${state.orientation}; margin: 7mm; } }`}</style>
+      <style>{`@media print { @page { size: A4 ${state.orientation}; margin: 6mm; } }`}</style>
 
       {/* Top Action & 7-Forms Bar */}
       <div className="no-print border-b border-slate-200 bg-white">
@@ -3255,8 +3322,8 @@ export const ExamFormsManager: React.FC = () => {
       </div>
 
       {/* Main Split Workspace */}
-      <div className="mx-auto max-w-[1440px] px-4 pt-5 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 lg:grid-cols-[460px_1fr] gap-6 items-start">
+      <div className="mx-auto max-w-[1440px] px-4 pt-5 sm:px-6 lg:px-8 print:max-w-none print:p-0 print:m-0">
+        <div className="grid grid-cols-1 lg:grid-cols-[460px_1fr] gap-6 items-start print:block">
           {/* EDITOR PANEL */}
           <div
             className={`no-print space-y-4 ${
@@ -7043,8 +7110,8 @@ export const ExamFormsManager: React.FC = () => {
           {/* LIVE A4 PRINT PREVIEW */}
           <div
             className={`${
-              mobileView === 'editor' ? 'hidden lg:block' : 'block'
-            } overflow-x-auto pb-8 space-y-3`}
+              mobileView === 'editor' ? 'hidden lg:block print:block' : 'block'
+            } pb-8 space-y-3 print:pb-0 print:space-y-0`}
           >
             <div className="no-print rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-xs">
               <FontPickerControl
@@ -7053,8 +7120,42 @@ export const ExamFormsManager: React.FC = () => {
                 onChange={(fontFamily) => setState((prev) => ({ ...prev, fontFamily }))}
               />
             </div>
-            <div ref={pdfContainerRef} className="min-w-fit">
-              <ExamFormSheet state={state} proctoring={proctoringSource} sheetRef={sheetRef} />
+            <div
+              ref={previewFrameRef}
+              className="rounded-xl border border-slate-200 bg-slate-200/60 p-2 sm:p-4 overflow-x-auto print:border-none print:bg-transparent print:p-0 print:overflow-visible"
+            >
+              <div
+                dir="ltr"
+                className="print-reset-scale mx-auto relative"
+                style={{
+                  width: `${Math.round(baseSheetWidth * activePreviewScale)}px`,
+                  height:
+                    activePreviewScale < 1 && sheetNaturalHeight > 0
+                      ? `${Math.ceil(sheetNaturalHeight * activePreviewScale)}px`
+                      : undefined,
+                }}
+              >
+                <div
+                  ref={pdfContainerRef}
+                  className="print-reset-scale"
+                  style={
+                    activePreviewScale < 1
+                      ? {
+                          position: 'absolute',
+                          top: 0,
+                          left: 0,
+                          width: `${baseSheetWidth}px`,
+                          transform: `scale(${activePreviewScale})`,
+                          transformOrigin: 'top left',
+                        }
+                      : {
+                          width: `${baseSheetWidth}px`,
+                        }
+                  }
+                >
+                  <ExamFormSheet state={state} proctoring={proctoringSource} sheetRef={sheetRef} />
+                </div>
+              </div>
             </div>
           </div>
         </div>

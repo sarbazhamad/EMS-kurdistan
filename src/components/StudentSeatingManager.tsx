@@ -46,8 +46,11 @@ import {
   distributeStudentsIntoPlacements,
   exportStudentSeatingCsv,
   exportStudentSeatingExcel,
+  getHallActiveCapacity,
+  getHallDisabledSet,
   loadSharedSchoolSetup,
   makePlacementKey,
+  normalizeDisabledSlots,
   normalizeStudentSeatingState,
   normalizeTextKey,
   parseBulkSeatingStudents,
@@ -63,7 +66,7 @@ import {
   SeatingStudent,
   StudentSeatingState,
 } from '../types/studentSeating';
-import { exportElementAsPdf, exportElementAsPng } from '../utils/exportHelpers';
+import { exportElementAsPdf, exportElementAsPng, triggerPrintWithPdfFallback } from '../utils/exportHelpers';
 import { LogoSizeControl } from './AnchoredLogo';
 import { FontPickerControl } from './FontPickerControl';
 import { StudentSeatingSheet } from './StudentSeatingSheet';
@@ -196,6 +199,8 @@ interface SeatingCopy {
   emptyDeskWord: string;
   removeToRemainingBtn: string;
   swapWithAnotherBtn: string;
+  deleteDeskBtn: string;
+  restoreAllDesksBtn: string;
   modalSearchPlaceholder: string;
   closeBtn: string;
 }
@@ -311,6 +316,8 @@ const COPY: Record<AppLanguage, SeatingCopy> = {
     emptyDeskWord: 'بەتاڵ',
     removeToRemainingBtn: 'لابردن',
     swapWithAnotherBtn: 'گۆڕینەوە',
+    deleteDeskBtn: 'سڕینەوەی مێز',
+    restoreAllDesksBtn: 'گەڕاندنەوەی مێزە سڕاوەکان',
     modalSearchPlaceholder: 'گەڕان بەدوای ناو...',
     closeBtn: 'داخستن',
   },
@@ -424,6 +431,8 @@ const COPY: Record<AppLanguage, SeatingCopy> = {
     emptyDeskWord: 'ڤالا',
     removeToRemainingBtn: 'لادان',
     swapWithAnotherBtn: 'گۆھۆڕین',
+    deleteDeskBtn: 'ژێبرنا مێزی',
+    restoreAllDesksBtn: 'ڤەگەڕاندنا مێزێن ژێبری',
     modalSearchPlaceholder: 'گەڕیان ل ناڤی...',
     closeBtn: 'گرتن',
   },
@@ -537,6 +546,8 @@ const COPY: Record<AppLanguage, SeatingCopy> = {
     emptyDeskWord: 'شاغر',
     removeToRemainingBtn: 'إزالة',
     swapWithAnotherBtn: 'تبديل',
+    deleteDeskBtn: 'حذف المقعد',
+    restoreAllDesksBtn: 'استعادة المقاعد المحذوفة',
     modalSearchPlaceholder: 'بحث بالاسم...',
     closeBtn: 'إغلاق',
   },
@@ -650,6 +661,8 @@ const COPY: Record<AppLanguage, SeatingCopy> = {
     emptyDeskWord: 'Empty',
     removeToRemainingBtn: 'Remove',
     swapWithAnotherBtn: 'Swap',
+    deleteDeskBtn: 'Delete Desk',
+    restoreAllDesksBtn: 'Restore deleted desks',
     modalSearchPlaceholder: 'Search by name...',
     closeBtn: 'Close',
   },
@@ -983,7 +996,7 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
   const totalCapacity = useMemo(
     () =>
       state.halls.reduce(
-        (sum, h) => sum + Math.max(1, h.rows) * Math.max(1, h.columns),
+        (sum, h) => sum + getHallActiveCapacity(h),
         0
       ),
     [state.halls]
@@ -1208,7 +1221,9 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
       if (!targetHall) return prev;
 
       const cap = Math.max(1, targetHall.rows) * Math.max(1, targetHall.columns);
+      const targetDisabled = getHallDisabledSet(targetHall);
       for (let i = 0; i < cap; i += 1) {
+        if (targetDisabled.has(i)) continue;
         const k = makePlacementKey(targetHall.id, i);
         if (!prev.placements[k]) {
           return {
@@ -1220,7 +1235,9 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
 
       for (const h of prev.halls) {
         const hCap = Math.max(1, h.rows) * Math.max(1, h.columns);
+        const hDisabled = getHallDisabledSet(h);
         for (let i = 0; i < hCap; i += 1) {
+          if (hDisabled.has(i)) continue;
           const k = makePlacementKey(h.id, i);
           if (!prev.placements[k]) {
             return {
@@ -1245,6 +1262,56 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
     });
   };
 
+  const handleDeleteDesk = (hallId: string, slotIndex: number) => {
+    const key = makePlacementKey(hallId, slotIndex);
+    setState((prev) => {
+      const nextHalls = prev.halls.map((h) => {
+        if (h.id !== hallId) return h;
+        const nextDisabled = normalizeDisabledSlots(
+          [...(h.disabledSlots ?? []), slotIndex],
+          h.rows,
+          h.columns
+        );
+        return { ...h, disabledSlots: nextDisabled };
+      });
+      const nextPlacements = { ...prev.placements };
+      delete nextPlacements[key];
+      return {
+        ...prev,
+        halls: nextHalls,
+        placements: nextPlacements,
+      };
+    });
+    setModalCell((prev) =>
+      prev && prev.hallId === hallId && prev.slotIndex === slotIndex ? null : prev
+    );
+    setSwapCell((prev) =>
+      prev && prev.hallId === hallId && prev.slotIndex === slotIndex ? null : prev
+    );
+  };
+
+  const handleRestoreDesk = (hallId: string, slotIndex: number) => {
+    setState((prev) => ({
+      ...prev,
+      halls: prev.halls.map((h) => {
+        if (h.id !== hallId) return h;
+        const nextDisabled = (h.disabledSlots ?? []).filter(
+          (idx) => idx !== slotIndex
+        );
+        return { ...h, disabledSlots: nextDisabled };
+      }),
+    }));
+  };
+
+  const handleRestoreAllDesks = (hallId: string) => {
+    setState((prev) => ({
+      ...prev,
+      halls: prev.halls.map((h) =>
+        h.id === hallId ? { ...h, disabledSlots: [] } : h
+      ),
+    }));
+  };
+
   const handleSwapOrMoveCells = (
     from: { hallId: string; slotIndex: number },
     to: { hallId: string; slotIndex: number }
@@ -1253,6 +1320,10 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
     const keyA = makePlacementKey(from.hallId, from.slotIndex);
     const keyB = makePlacementKey(to.hallId, to.slotIndex);
     setState((prev) => {
+      const targetHall = prev.halls.find((h) => h.id === to.hallId);
+      if (targetHall && getHallDisabledSet(targetHall).has(to.slotIndex)) {
+        return prev;
+      }
       const next = { ...prev.placements };
       const stuA = next[keyA];
       const stuB = next[keyB];
@@ -1384,10 +1455,17 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
     setState((prev) => {
       const nextHalls = prev.halls.map((h) => {
         if (h.id !== hallId) return h;
+        const nextRows = Math.max(1, Math.min(30, h.rows + deltaRows));
+        const nextCols = Math.max(1, Math.min(10, h.columns + deltaCols));
         return {
           ...h,
-          rows: Math.max(1, Math.min(30, h.rows + deltaRows)),
-          columns: Math.max(1, Math.min(10, h.columns + deltaCols)),
+          rows: nextRows,
+          columns: nextCols,
+          disabledSlots: normalizeDisabledSlots(
+            h.disabledSlots,
+            nextRows,
+            nextCols
+          ),
         };
       });
       return {
@@ -1570,7 +1648,7 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
 
   const activePalette = getPresetFormPalette(state.printTheme);
   const activeHallCapacity = activeHall
-    ? Math.max(1, activeHall.rows) * Math.max(1, activeHall.columns)
+    ? getHallActiveCapacity(activeHall)
     : 0;
 
   return (
@@ -2629,6 +2707,19 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
                     {formatNum(activeHallCapacity)} {copy.seatsWord}
                   </span>
 
+                  {(activeHall.disabledSlots?.length ?? 0) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleRestoreAllDesks(activeHall.id)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 cursor-pointer whitespace-nowrap"
+                    >
+                      <RotateCcw className="h-3 w-3 shrink-0" />
+                      <span>
+                        {copy.restoreAllDesksBtn} ({formatNum(activeHall.disabledSlots?.length ?? 0)})
+                      </span>
+                    </button>
+                  )}
+
                   <div className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50/70 px-1.5 py-0.5">
                     <DoorOpen className="h-3.5 w-3.5 text-amber-700 shrink-0" />
                     <span className="text-[11px] font-semibold text-amber-900">
@@ -2788,7 +2879,9 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
                   onClick={() => {
                     setModalCell(null);
                     setSwapCell(null);
-                    window.print();
+                    triggerPrintWithPdfFallback(() => {
+                      void handleExportPdf();
+                    });
                   }}
                   className="inline-flex items-center gap-1 rounded-lg bg-[#0f1e38] px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800 cursor-pointer whitespace-nowrap shrink-0"
                 >
@@ -2964,6 +3057,8 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
                   selectedCell={swapCell ?? modalCell}
                   onCellClick={handleCellClick}
                   onRemoveFromCell={handleRemoveFromCell}
+                  onDeleteDesk={handleDeleteDesk}
+                  onRestoreDesk={handleRestoreDesk}
                   onSwapOrMoveCells={handleSwapOrMoveCells}
                 />
               </div>
@@ -2998,7 +3093,7 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
                   </div>
                 )}
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 {modalCellMeta.student && (
                   <button
                     type="button"
@@ -3020,6 +3115,16 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
                   className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 cursor-pointer"
                 >
                   {copy.swapWithAnotherBtn}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleDeleteDesk(modalCell.hallId, modalCell.slotIndex)
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>{copy.deleteDeskBtn}</span>
                 </button>
                 <button
                   type="button"
