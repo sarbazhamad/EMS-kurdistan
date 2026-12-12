@@ -86,7 +86,7 @@
   }
 
   .exam-form-sheet {
-    min-height: 97vh !important;
+    min-height: 95vh !important;
     height: auto !important;
   }
 
@@ -98,7 +98,7 @@
   }
 
   .exam-form-single-page {
-    min-height: 97vh !important;
+    min-height: 95vh !important;
     height: auto !important;
     max-height: none !important;
     overflow: visible !important;

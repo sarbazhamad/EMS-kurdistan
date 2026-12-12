@@ -140,52 +140,62 @@ const AutoFitSingleA4Page: React.FC<AutoFitSingleA4PageProps> = ({
       outerEl.style.breakInside = 'avoid';
       outerEl.style.pageBreakInside = 'avoid';
 
-      const h1 = innerEl.scrollHeight;
+      const measureAtScale = (scale: number): number => {
+        innerEl.style.width = scale >= 0.999 ? '100%' : `${(100 / scale).toFixed(4)}%`;
+        return innerEl.scrollHeight;
+      };
+
+      const h1 = measureAtScale(1);
       if (h1 <= availH + 1) {
         innerEl.style.minHeight = `${availH}px`;
         return;
       }
 
       const targetH = availH * 0.975;
-      let s = Math.max(0.2, Math.min(1, targetH / h1));
+      let lo = 0.15;
+      let hi = 0.985;
+      let bestS = lo;
 
-      innerEl.style.width = `${(100 / s).toFixed(4)}%`;
-      const h2 = innerEl.scrollHeight;
-      if (h2 > 0) {
-        s = Math.min(1, Math.max(0.2, targetH / h2));
-        if (s >= 0.995) {
-          innerEl.style.width = '100%';
-          innerEl.style.minHeight = `${availH}px`;
-          innerEl.style.transform = '';
-          return;
-        }
-        innerEl.style.width = `${(100 / s).toFixed(4)}%`;
-        if (h2 * s > availH * 1.005) {
-          const h3 = innerEl.scrollHeight;
-          if (h3 > 0) {
-            s = Math.min(1, Math.max(0.2, targetH / h3));
-            innerEl.style.width = `${(100 / s).toFixed(4)}%`;
-          }
+      const s0 = Math.max(lo, Math.min(hi, targetH / h1));
+      const h0 = measureAtScale(s0);
+      if (h0 * s0 <= targetH) {
+        bestS = s0;
+        lo = s0;
+      } else {
+        hi = s0;
+      }
+
+      for (let iter = 0; iter < 5; iter++) {
+        if (hi - lo < 0.015) break;
+        const mid = (lo + hi) / 2;
+        const hMid = measureAtScale(mid);
+        if (hMid * mid <= targetH) {
+          bestS = mid;
+          lo = mid;
+        } else {
+          hi = mid;
         }
       }
 
-      const unscaledMinH = Math.floor(targetH / s);
+      innerEl.style.width = `${(100 / bestS).toFixed(4)}%`;
+      const unscaledMinH = Math.floor(targetH / bestS);
       innerEl.style.minHeight = `${unscaledMinH}px`;
       const finalUnscaledH = Math.max(innerEl.scrollHeight, unscaledMinH);
-      const scaledH = Math.ceil(finalUnscaledH * s);
+      const scaledH = Math.ceil(finalUnscaledH * bestS);
 
-      boxEl.style.height = `${scaledH + 2}px`;
+      boxEl.style.height = `${Math.min(availH, scaledH + 2)}px`;
       boxEl.style.overflow = 'hidden';
-      innerEl.style.transform = `scale(${s.toFixed(5)})`;
+      innerEl.style.transform = `scale(${bestS.toFixed(5)})`;
 
       if (scaledH > availH * 1.06) {
+        boxEl.style.height = `${scaledH + 2}px`;
         outerEl.style.breakInside = 'auto';
         outerEl.style.pageBreakInside = 'auto';
       }
     } finally {
       isFittingRef.current = false;
     }
-  }, [sheetMinHeight]);
+  }, [sheetWidth, sheetMinHeight]);
 
   useLayoutEffect(() => {
     fitPage();
