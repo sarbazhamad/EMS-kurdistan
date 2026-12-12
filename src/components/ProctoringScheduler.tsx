@@ -519,22 +519,44 @@ export const ProctoringScheduler: React.FC = () => {
   const compactFontSizePx =
     daysToRender.length > 12 || hallCount > 11 || rowSlots > 28
       ? isA3
-        ? 10
-        : 8.5
+        ? 9
+        : 7.5
       : daysToRender.length > 8 || hallCount > 7 || rowSlots > 18
       ? isA3
-        ? 11
-        : 9.5
+        ? 10.5
+        : 9
       : isA3
       ? 12.5
       : 11;
 
-  const estRowHeight = state.proctorsPerHall * (compactFontSizePx * 1.45 + 4) + 14;
-  const estTotalHeight = 180 + daysToRender.length * estRowHeight;
+  const exportWidthPx =
+    hallCount > 8
+      ? Math.max(targetWidthPx, Math.min(isA3 ? 1960 : 1680, 120 + hallCount * (isA3 ? 115 : 98)))
+      : targetWidthPx;
+  const estHallColWidthPx = Math.max(36, (exportWidthPx - 95) / hallCount);
+  const avgTeacherChars =
+    state.teachers.length > 0
+      ? Math.min(
+          32,
+          Math.max(
+            10,
+            state.teachers.reduce((sum, tc) => sum + tc.name.trim().length, 0) /
+              state.teachers.length
+          )
+        )
+      : 16;
+  const charsPerLine = Math.max(6, Math.floor((estHallColWidthPx - 8) / (compactFontSizePx * 0.56)));
+  const estLinesPerProctor = Math.max(1, Math.ceil(avgTeacherChars / charsPerLine));
+  const estRowHeight =
+    state.proctorsPerHall * (estLinesPerProctor * compactFontSizePx * 1.32 + 4) + 14;
+  const estTotalHeight = 165 + daysToRender.length * estRowHeight;
+  const heightZoom = targetHeightPx / estTotalHeight;
+  const widthZoom = targetWidthPx / exportWidthPx;
   const printZoom = Math.max(
-    0.54,
-    Math.min(1, Number((targetHeightPx / estTotalHeight).toFixed(3)))
+    0.35,
+    Math.min(1, Number(Math.min(heightZoom, widthZoom).toFixed(3)))
   );
+  const needsMultiPageBreak = estTotalHeight * printZoom > targetHeightPx * 1.03;
 
   const getExportSuffix = () => {
     const sizeTag = paperSize;
@@ -564,6 +586,9 @@ export const ProctoringScheduler: React.FC = () => {
     if (!sheetRef.current) return;
     setIsExportingPng(true);
     try {
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      );
       const base = t.proctoring.exports.pngFileName.replace(/\.png$/i, '');
       await exportElementAsPng(
         sheetRef.current,
@@ -586,6 +611,9 @@ export const ProctoringScheduler: React.FC = () => {
     if (!sheetRef.current) return;
     setIsExportingPdf(true);
     try {
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      );
       const base = t.proctoring.exports.pdfFileName.replace(/\.pdf$/i, '');
       await exportElementAsPdf(sheetRef.current, `${base}${getExportSuffix()}.pdf`, {
         format: isA3 ? 'a3' : 'a4',
@@ -618,21 +646,27 @@ export const ProctoringScheduler: React.FC = () => {
     @media print {
       @page { size: ${paperSize} ${state.orientation}; margin: 5mm; }
       .proctoring-sheet-root {
-        width: 100% !important;
+        width: ${printZoom < 0.99 ? `${Math.round(targetWidthPx / printZoom)}px` : '100%'} !important;
         max-width: none !important;
         min-height: 0 !important;
         border: none !important;
         padding: 8px 10px !important;
+        overflow: visible !important;
         zoom: ${printZoom};
+        ${needsMultiPageBreak ? 'break-inside: auto !important; page-break-inside: auto !important;' : ''}
       }
       .proctoring-print-table {
         table-layout: ${hallCount > 5 ? 'fixed' : 'auto'} !important;
         font-size: ${compactFontSizePx}px !important;
       }
+      .proctoring-print-table tr {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
       .proctoring-print-table th,
       .proctoring-print-table td {
         min-width: 0 !important;
-        padding: ${daysToRender.length > 9 || hallCount > 8 ? '3px 4px' : '5px 6px'} !important;
+        padding: ${daysToRender.length > 9 || hallCount > 8 ? '2.5px 3px' : '5px 6px'} !important;
         word-break: break-word;
       }
     }
@@ -1028,13 +1062,13 @@ export const ProctoringScheduler: React.FC = () => {
             style={{
               ...(isExporting
                 ? {
-                    width: `${targetWidthPx}px`,
+                    width: `${exportWidthPx}px`,
                     padding: '14px 18px',
                   }
                 : {}),
               fontFamily: bodyFont,
             }}
-            className={`print-only-sheet proctoring-sheet-root overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm ${
+            className={`print-only-sheet proctoring-sheet-root overflow-hidden print:overflow-visible export-overflow-visible rounded-xl border border-slate-200 bg-white shadow-sm ${
               isExporting ? '' : 'p-5 sm:p-8'
             }`}
           >

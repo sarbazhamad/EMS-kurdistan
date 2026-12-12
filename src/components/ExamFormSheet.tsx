@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
   getExamFormMeta,
@@ -63,6 +63,189 @@ const SHEET_EXTRA_COPY: Record<
     absenceSubBadge: 'Dedicated absence log for a single sector / hall',
     dailyIssuerMember: 'Exam Committee Member (Issuer & Receiver)',
   },
+};
+
+interface AutoFitSingleA4PageProps {
+  sheetRef?: React.RefObject<HTMLDivElement | null>;
+  dir: 'rtl' | 'ltr';
+  isRtl: boolean;
+  sheetWidth: number;
+  sheetMinHeight: number;
+  padding: string;
+  fontFamily: string;
+  borderColor: string;
+  pageBreakBefore?: boolean;
+  children: React.ReactNode;
+}
+
+const AutoFitSingleA4Page: React.FC<AutoFitSingleA4PageProps> = ({
+  sheetRef,
+  dir,
+  sheetWidth,
+  sheetMinHeight,
+  padding,
+  fontFamily,
+  borderColor,
+  pageBreakBefore = false,
+  children,
+}) => {
+  const outerRef = useRef<HTMLDivElement | null>(null);
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const innerRef = useRef<HTMLDivElement | null>(null);
+
+  const setOuterRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      outerRef.current = node;
+      if (sheetRef) {
+        (sheetRef as React.MutableRefObject<HTMLDivElement | null>).current = node;
+      }
+    },
+    [sheetRef]
+  );
+
+  const fitPage = useCallback(() => {
+    const outerEl = outerRef.current;
+    const boxEl = boxRef.current;
+    const innerEl = innerRef.current;
+    if (!outerEl || !boxEl || !innerEl) return;
+
+    const availW = boxEl.clientWidth;
+    if (availW <= 0) return;
+
+    const cs = window.getComputedStyle(outerEl);
+    const padAndBorderY =
+      (parseFloat(cs.paddingTop) || 0) +
+      (parseFloat(cs.paddingBottom) || 0) +
+      (parseFloat(cs.borderTopWidth) || 0) +
+      (parseFloat(cs.borderBottomWidth) || 0);
+    const availH = Math.max(240, sheetMinHeight - (padAndBorderY > 0 ? padAndBorderY : 36));
+
+    boxEl.style.height = '';
+    boxEl.style.overflow = 'visible';
+    innerEl.style.position = 'relative';
+    innerEl.style.top = '';
+    innerEl.style.left = '';
+    innerEl.style.right = '';
+    innerEl.style.width = '100%';
+    innerEl.style.minHeight = '0px';
+    innerEl.style.transform = '';
+    innerEl.style.transformOrigin = 'top left';
+    outerEl.style.breakInside = 'avoid';
+    outerEl.style.pageBreakInside = 'avoid';
+
+    const h1 = innerEl.scrollHeight;
+    if (h1 <= availH + 1) {
+      innerEl.style.minHeight = `${availH}px`;
+      return;
+    }
+
+    const targetH = availH * 0.975;
+    let s = Math.max(0.2, Math.min(1, targetH / h1));
+
+    innerEl.style.width = `${(100 / s).toFixed(4)}%`;
+    const h2 = innerEl.scrollHeight;
+    if (h2 > 0) {
+      s = Math.min(1, Math.max(0.2, targetH / h2));
+      if (s >= 0.995) {
+        innerEl.style.width = '100%';
+        innerEl.style.minHeight = `${availH}px`;
+        innerEl.style.transform = '';
+        return;
+      }
+      innerEl.style.width = `${(100 / s).toFixed(4)}%`;
+      const h3 = innerEl.scrollHeight;
+      if (h3 > 0) {
+        s = Math.min(1, Math.max(0.2, targetH / h3));
+        innerEl.style.width = `${(100 / s).toFixed(4)}%`;
+      }
+    }
+
+    const unscaledMinH = Math.floor(targetH / s);
+    innerEl.style.minHeight = `${unscaledMinH}px`;
+    const finalUnscaledH = Math.max(innerEl.scrollHeight, unscaledMinH);
+    const scaledH = Math.ceil(finalUnscaledH * s);
+
+    boxEl.style.height = `${scaledH + 2}px`;
+    boxEl.style.overflow = 'hidden';
+    innerEl.style.transform = `scale(${s.toFixed(5)})`;
+
+    if (scaledH > availH * 1.06) {
+      outerEl.style.breakInside = 'auto';
+      outerEl.style.pageBreakInside = 'auto';
+    }
+  }, [sheetMinHeight]);
+
+  useLayoutEffect(() => {
+    fitPage();
+  });
+
+  useEffect(() => {
+    const boxEl = boxRef.current;
+    if (!boxEl) return;
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => {
+        fitPage();
+      });
+      ro.observe(boxEl);
+    }
+    window.addEventListener('beforeprint', fitPage);
+    return () => {
+      if (ro) ro.disconnect();
+      window.removeEventListener('beforeprint', fitPage);
+    };
+  }, [fitPage]);
+
+  return (
+    <div
+      ref={setOuterRef}
+      dir={dir}
+      className="print-only-sheet exam-form-sheet exam-form-single-page mx-auto"
+      style={{
+        position: 'relative',
+        overflow: 'visible',
+        width: `${sheetWidth}px`,
+        minHeight: `${sheetMinHeight}px`,
+        height: 'auto',
+        backgroundColor: '#ffffff',
+        color: '#0f172a',
+        padding,
+        fontFamily,
+        boxSizing: 'border-box',
+        border: `2px solid ${borderColor}`,
+        pageBreakBefore: pageBreakBefore ? 'always' : 'auto',
+        breakBefore: pageBreakBefore ? 'page' : 'auto',
+        breakInside: 'avoid',
+        pageBreakInside: 'avoid',
+      }}
+    >
+      <div
+        ref={boxRef}
+        dir="ltr"
+        style={{
+          position: 'relative',
+          width: '100%',
+          overflow: 'visible',
+        }}
+      >
+        <div
+          ref={innerRef}
+          dir={dir}
+          style={{
+            position: 'relative',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            width: '100%',
+            minHeight: `${Math.max(240, sheetMinHeight - 40)}px`,
+            transformOrigin: 'top left',
+          }}
+        >
+          {children}
+        </div>
+      </div>
+    </div>
+  );
 };
 
 export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring, sheetRef }) => {
@@ -342,25 +525,32 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
     );
     const dhAvailBody = Math.max(
       220,
-      sheetMinHeight - 36 - (hasCenterLogo ? 128 : 88) - 42 - 50 - (page.note ? 34 : 0) - 115 - 24
+      sheetMinHeight - 36 - (hasCenterLogo ? 124 : 84) - 40 - 46 - (page.note ? 32 : 0) - 108 - 22
     );
     const dhPerRow = Math.floor(dhAvailBody / Math.max(1, page.rows.length));
-    const isDenseDay = dhPerRow < 36;
-    const isVeryDenseDay = dhPerRow < 26;
+    const isDenseDay = dhPerRow < 38 || page.rows.length > (isPortrait ? 14 : 9);
+    const isVeryDenseDay = dhPerRow < 25 || page.rows.length > (isPortrait ? 20 : 13);
     const dayFontSize = isVeryDenseDay
-      ? Math.max(9.5, state.fontSize - 1.5)
+      ? Math.max(7.5, state.fontSize - 3)
       : isDenseDay
-      ? Math.max(10, state.fontSize - 0.5)
+      ? Math.max(9, state.fontSize - 1)
       : state.fontSize;
     const dhCellHeight = isVeryDenseDay
-      ? Math.max(20, Math.min(state.minBlankWriteHeight, dhPerRow - 2))
+      ? Math.max(14, Math.min(state.minBlankWriteHeight, dhPerRow - 2))
       : isDenseDay
-      ? Math.max(25, Math.min(state.minBlankWriteHeight, dhPerRow - 2))
+      ? Math.max(20, Math.min(state.minBlankWriteHeight, dhPerRow - 2))
       : Math.min(76, Math.max(state.minBlankWriteHeight, dhPerRow - 2));
     const dayCellStyle: React.CSSProperties = {
       ...cellStyle,
-      padding: `${isVeryDenseDay ? 2 : isDenseDay ? Math.min(state.rowPadding, 4) : state.rowPadding}px ${isPortrait ? 4 : 6}px`,
-      height: `${dhCellHeight}px`,
+      padding: `${isVeryDenseDay ? 1.5 : isDenseDay ? Math.min(state.rowPadding, 3) : state.rowPadding}px ${isPortrait ? 3 : 5}px`,
+      height: isVeryDenseDay ? 'auto' : `${dhCellHeight}px`,
+      minHeight: isVeryDenseDay ? '16px' : undefined,
+      lineHeight: isVeryDenseDay ? 1.18 : isDenseDay ? 1.3 : 1.4,
+    };
+    const dayThStyle: React.CSSProperties = {
+      ...thStyle,
+      padding: `${isVeryDenseDay ? 3.5 : isDenseDay ? 5 : Math.max(6, state.rowPadding)}px ${isPortrait ? 3 : 5}px`,
+      lineHeight: isVeryDenseDay ? 1.18 : 1.34,
     };
 
     const sectorSpans = page.rows.map((row, rIdx) => {
@@ -384,31 +574,20 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
     const dhFields = t.examForms.forms.dailyHandover.fields;
 
     return (
-      <div
+      <AutoFitSingleA4Page
         key={page.id}
-        ref={idx === 0 ? sheetRef : undefined}
+        sheetRef={idx === 0 ? sheetRef : undefined}
         dir={dir}
-        className="print-only-sheet exam-form-sheet mx-auto"
-        style={{
-          width: `${sheetWidth}px`,
-          minHeight: `${sheetMinHeight}px`,
-          backgroundColor: '#ffffff',
-          color: '#0f172a',
-          padding: isDenseDay ? '14px 18px' : '20px 24px',
-          fontFamily: fontStack,
-          boxSizing: 'border-box',
-          border: `2px solid ${palette.strongBorder}`,
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          pageBreakBefore: idx > 0 ? 'always' : 'auto',
-          breakBefore: idx > 0 ? 'page' : 'auto',
-          breakInside: page.rows.length > (isPortrait ? 22 : 14) ? 'auto' : 'avoid',
-          pageBreakInside: page.rows.length > (isPortrait ? 22 : 14) ? 'auto' : 'avoid',
-        }}
+        isRtl={isRtl}
+        sheetWidth={sheetWidth}
+        sheetMinHeight={sheetMinHeight}
+        padding={isVeryDenseDay ? '10px 14px' : isDenseDay ? '13px 16px' : '18px 22px'}
+        fontFamily={fontStack}
+        borderColor={palette.strongBorder}
+        pageBreakBefore={idx > 0}
       >
         <div>
-          {renderOfficialHeader(resolvedFormTitle, dayHeaderBadge)}
+          {renderOfficialHeader(resolvedFormTitle, dayHeaderBadge, isDenseDay)}
 
           <div
             style={{
@@ -418,8 +597,8 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
               backgroundColor: palette.softBg,
               border: `1px solid ${palette.border}`,
               borderRadius: '6px',
-              padding: isDenseDay ? '5px 12px' : '7px 14px',
-              marginBottom: isDenseDay ? '8px' : '12px',
+              padding: isVeryDenseDay ? '3px 10px' : isDenseDay ? '4px 12px' : '7px 14px',
+              marginBottom: isVeryDenseDay ? '5px' : isDenseDay ? '7px' : '12px',
               fontSize: `${dayFontSize}px`,
               fontWeight: 700,
               color: palette.primary,
@@ -445,14 +624,14 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
           >
             <thead style={{ display: 'table-header-group' }}>
               <tr>
-                <th style={{ ...thStyle, width: '7%' }}>{dhFields.sector}</th>
-                <th style={{ ...thStyle, width: '11%' }}>{dhFields.subject}</th>
-                <th style={{ ...thStyle, width: '10%' }}>{dhFields.grade}</th>
-                <th style={{ ...thStyle, width: '8%' }}>{dhFields.givenQuestionsAndBooklets}</th>
-                <th style={{ ...thStyle, width: '16%' }}>{dhFields.proctorNameAndSignGive}</th>
-                <th style={{ ...thStyle, width: '27%' }}>{dhFields.absentStudents}</th>
-                <th style={{ ...thStyle, width: '8%' }}>{dhFields.returnedBooklets}</th>
-                <th style={{ ...thStyle, width: '13%' }}>{dhFields.proctorSignReturn}</th>
+                <th style={{ ...dayThStyle, width: '7%' }}>{dhFields.sector}</th>
+                <th style={{ ...dayThStyle, width: '11%' }}>{dhFields.subject}</th>
+                <th style={{ ...dayThStyle, width: '10%' }}>{dhFields.grade}</th>
+                <th style={{ ...dayThStyle, width: '8%' }}>{dhFields.givenQuestionsAndBooklets}</th>
+                <th style={{ ...dayThStyle, width: '16%' }}>{dhFields.proctorNameAndSignGive}</th>
+                <th style={{ ...dayThStyle, width: '27%' }}>{dhFields.absentStudents}</th>
+                <th style={{ ...dayThStyle, width: '8%' }}>{dhFields.returnedBooklets}</th>
+                <th style={{ ...dayThStyle, width: '13%' }}>{dhFields.proctorSignReturn}</th>
               </tr>
             </thead>
             <tbody>
@@ -549,8 +728,8 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                           ...getColBgStyle('daily-handover', 4),
                           fontWeight: 600,
                           verticalAlign: 'middle',
-                          lineHeight: 1.55,
-                          padding: '6px 8px',
+                          lineHeight: isVeryDenseDay ? 1.18 : isDenseDay ? 1.32 : 1.5,
+                          padding: isVeryDenseDay ? '2px 4px' : isDenseDay ? '3px 5px' : '5px 7px',
                           borderBottom: `2px solid ${palette.strongBorder}`,
                         }}
                       >
@@ -559,7 +738,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                             style={{
                               display: 'flex',
                               flexDirection: 'column',
-                              gap: '4px',
+                              gap: isVeryDenseDay ? '1px' : '2px',
                               alignItems: 'center',
                               justifyContent: 'center',
                             }}
@@ -579,8 +758,8 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                           ...getColBgStyle('daily-handover', 5),
                           textAlign: isRtl ? 'right' : 'left',
                           verticalAlign: 'top',
-                          lineHeight: 1.55,
-                          padding: '6px 8px',
+                          lineHeight: isVeryDenseDay ? 1.18 : isDenseDay ? 1.32 : 1.5,
+                          padding: isVeryDenseDay ? '2px 4px' : isDenseDay ? '3px 5px' : '5px 7px',
                           borderBottom: `2px solid ${palette.strongBorder}`,
                         }}
                       >
@@ -589,7 +768,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                             style={{
                               display: 'flex',
                               flexDirection: 'column',
-                              gap: '3px',
+                              gap: isVeryDenseDay ? '1px' : '2px',
                             }}
                           >
                             {absentLines.map((line, aIdx) => (
@@ -616,8 +795,8 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                           ...dayCellStyle,
                           ...getColBgStyle('daily-handover', 7),
                           verticalAlign: 'middle',
-                          lineHeight: 1.55,
-                          padding: '6px 8px',
+                          lineHeight: isVeryDenseDay ? 1.18 : isDenseDay ? 1.32 : 1.5,
+                          padding: isVeryDenseDay ? '2px 4px' : isDenseDay ? '3px 5px' : '5px 7px',
                           borderBottom: `2px solid ${palette.strongBorder}`,
                         }}
                       >
@@ -626,7 +805,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                             style={{
                               display: 'flex',
                               flexDirection: 'column',
-                              gap: '3px',
+                              gap: isVeryDenseDay ? '1px' : '2px',
                               alignItems: 'center',
                               justifyContent: 'center',
                             }}
@@ -644,14 +823,18 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
             </tbody>
           </table>
 
-          {page.note && <div style={{ marginTop: '10px' }}>{renderNoteBox(page.note)}</div>}
+          {page.note && (
+            <div style={{ marginTop: isVeryDenseDay ? '5px' : '8px' }}>
+              {renderNoteBox(page.note, isDenseDay)}
+            </div>
+          )}
         </div>
 
-        <div style={{ marginTop: isDenseDay ? '10px' : '16px' }}>
-          {renderStandardFooter(extra.dailyIssuerMember)}
+        <div style={{ marginTop: isVeryDenseDay ? '5px' : isDenseDay ? '8px' : '14px' }}>
+          {renderStandardFooter(extra.dailyIssuerMember, isDenseDay)}
           <div
             style={{
-              marginTop: '8px',
+              marginTop: isVeryDenseDay ? '4px' : '6px',
               display: 'flex',
               justifyContent: 'space-between',
               fontSize: '10px',
@@ -662,7 +845,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
             <span>{localizeText(state.header.schoolName)}</span>
           </div>
         </div>
-      </div>
+      </AutoFitSingleA4Page>
     );
   };
 
@@ -695,52 +878,48 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
         24
     );
     const absPerRow = Math.floor(absAvailBody / Math.max(1, page.rows.length));
-    const isDense = absPerRow < 36;
-    const isVeryDense = absPerRow < 26;
+    const isDense = absPerRow < 38 || page.rows.length > (isPortrait ? 14 : 9);
+    const isVeryDense = absPerRow < 25 || page.rows.length > (isPortrait ? 20 : 13);
     const pageFontSize = isVeryDense
-      ? Math.max(9, state.fontSize - 1.5)
+      ? Math.max(7.5, state.fontSize - 3)
       : isDense
-      ? Math.max(10, state.fontSize - 0.5)
+      ? Math.max(9, state.fontSize - 1)
       : state.fontSize;
     const absCellHeight = isVeryDense
-      ? Math.max(20, Math.min(state.minBlankWriteHeight, absPerRow - 2))
+      ? Math.max(14, Math.min(state.minBlankWriteHeight, absPerRow - 2))
       : isDense
-      ? Math.max(24, Math.min(state.minBlankWriteHeight, absPerRow - 2))
+      ? Math.max(20, Math.min(state.minBlankWriteHeight, absPerRow - 2))
       : Math.min(74, Math.max(state.minBlankWriteHeight, absPerRow - 2));
     const pageCellStyle: React.CSSProperties = {
       ...cellStyle,
-      padding: `${isVeryDense ? 2 : isDense ? Math.min(state.rowPadding, 4) : state.rowPadding}px ${isPortrait ? 4 : 6}px`,
-      height: `${absCellHeight}px`,
+      padding: `${isVeryDense ? 1.5 : isDense ? Math.min(state.rowPadding, 3) : state.rowPadding}px ${isPortrait ? 3 : 5}px`,
+      height: isVeryDense ? 'auto' : `${absCellHeight}px`,
+      minHeight: isVeryDense ? '16px' : undefined,
+      lineHeight: isVeryDense ? 1.18 : isDense ? 1.3 : 1.4,
+    };
+    const pageThStyle: React.CSSProperties = {
+      ...thStyle,
+      padding: `${isVeryDense ? 3.5 : isDense ? 5 : Math.max(6, state.rowPadding)}px ${isPortrait ? 3 : 5}px`,
+      lineHeight: isVeryDense ? 1.18 : 1.34,
     };
 
     const absFields = t.examForms.forms.absences.fields;
 
     return (
-      <div
+      <AutoFitSingleA4Page
         key={page.id}
-        ref={idx === 0 ? sheetRef : undefined}
+        sheetRef={idx === 0 ? sheetRef : undefined}
         dir={dir}
-        className="print-only-sheet exam-form-sheet mx-auto"
-        style={{
-          width: `${sheetWidth}px`,
-          minHeight: `${sheetMinHeight}px`,
-          backgroundColor: '#ffffff',
-          color: '#0f172a',
-          padding: isDense ? '14px 18px' : '20px 24px',
-          fontFamily: fontStack,
-          boxSizing: 'border-box',
-          border: `2px solid ${palette.strongBorder}`,
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          pageBreakBefore: idx > 0 ? 'always' : 'auto',
-          breakBefore: idx > 0 ? 'page' : 'auto',
-          breakInside: page.rows.length > (isPortrait ? 22 : 14) ? 'auto' : 'avoid',
-          pageBreakInside: page.rows.length > (isPortrait ? 22 : 14) ? 'auto' : 'avoid',
-        }}
+        isRtl={isRtl}
+        sheetWidth={sheetWidth}
+        sheetMinHeight={sheetMinHeight}
+        padding={isVeryDense ? '10px 14px' : isDense ? '13px 16px' : '18px 22px'}
+        fontFamily={fontStack}
+        borderColor={palette.strongBorder}
+        pageBreakBefore={idx > 0}
       >
         <div>
-          {renderOfficialHeader(resolvedFormTitle, hallHeaderBadge)}
+          {renderOfficialHeader(resolvedFormTitle, hallHeaderBadge, isDense)}
 
           <div
             style={{
@@ -752,8 +931,8 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
               backgroundColor: palette.softBg,
               border: `1px solid ${palette.border}`,
               borderRadius: '6px',
-              padding: isDense ? '5px 12px' : '7px 14px',
-              marginBottom: isDense ? '8px' : '12px',
+              padding: isVeryDense ? '3px 10px' : isDense ? '4px 12px' : '7px 14px',
+              marginBottom: isVeryDense ? '5px' : isDense ? '7px' : '12px',
               fontSize: `${pageFontSize}px`,
               fontWeight: 700,
               color: palette.primary,
@@ -812,13 +991,13 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
               >
                 <thead style={{ display: 'table-header-group' }}>
                   <tr>
-                    <th style={{ ...thStyle, width: '10%' }}>{absFields.gradeSection}</th>
-                    <th style={{ ...thStyle, width: '11%' }}>{absFields.subject}</th>
-                    <th style={{ ...thStyle, width: '14%' }}>{absFields.examDate}</th>
-                    <th style={{ ...thStyle, width: '23%' }}>{absFields.studentFullName}</th>
-                    <th style={{ ...thStyle, width: '15%' }}>{absFields.absenceReason}</th>
-                    <th style={{ ...thStyle, width: '16%' }}>{absFields.sectorProctor}</th>
-                    <th style={{ ...thStyle, width: '11%' }}>{absFields.signature}</th>
+                    <th style={{ ...pageThStyle, width: '10%' }}>{absFields.gradeSection}</th>
+                    <th style={{ ...pageThStyle, width: '11%' }}>{absFields.subject}</th>
+                    <th style={{ ...pageThStyle, width: '14%' }}>{absFields.examDate}</th>
+                    <th style={{ ...pageThStyle, width: '23%' }}>{absFields.studentFullName}</th>
+                    <th style={{ ...pageThStyle, width: '15%' }}>{absFields.absenceReason}</th>
+                    <th style={{ ...pageThStyle, width: '16%' }}>{absFields.sectorProctor}</th>
+                    <th style={{ ...pageThStyle, width: '11%' }}>{absFields.signature}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -925,8 +1104,8 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                               ...getColBgStyle('absences', 3),
                               fontWeight: 600,
                               verticalAlign: 'middle',
-                              lineHeight: 1.55,
-                              padding: '6px 8px',
+                              lineHeight: isVeryDense ? 1.18 : isDense ? 1.32 : 1.5,
+                              padding: isVeryDense ? '2px 4px' : isDense ? '3px 5px' : '5px 7px',
                               borderBottom: groupDividerBorder,
                             }}
                           >
@@ -935,7 +1114,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                                 style={{
                                   display: 'flex',
                                   flexDirection: 'column',
-                                  gap: '3px',
+                                  gap: isVeryDense ? '1px' : '2px',
                                   alignItems: 'center',
                                   justifyContent: 'center',
                                 }}
@@ -954,8 +1133,8 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                               ...pageCellStyle,
                               ...getColBgStyle('absences', 4),
                               verticalAlign: 'middle',
-                              lineHeight: 1.55,
-                              padding: '6px 8px',
+                              lineHeight: isVeryDense ? 1.18 : isDense ? 1.32 : 1.5,
+                              padding: isVeryDense ? '2px 4px' : isDense ? '3px 5px' : '5px 7px',
                               borderBottom: groupDividerBorder,
                             }}
                           >
@@ -964,7 +1143,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                                 style={{
                                   display: 'flex',
                                   flexDirection: 'column',
-                                  gap: '3px',
+                                  gap: isVeryDense ? '1px' : '2px',
                                   alignItems: 'center',
                                   justifyContent: 'center',
                                 }}
@@ -983,8 +1162,8 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                               ...pageCellStyle,
                               ...getColBgStyle('absences', 5),
                               verticalAlign: 'middle',
-                              lineHeight: 1.55,
-                              padding: '6px 8px',
+                              lineHeight: isVeryDense ? 1.18 : isDense ? 1.32 : 1.5,
+                              padding: isVeryDense ? '2px 4px' : isDense ? '3px 5px' : '5px 7px',
                               borderBottom: groupDividerBorder,
                             }}
                           >
@@ -993,7 +1172,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                                 style={{
                                   display: 'flex',
                                   flexDirection: 'column',
-                                  gap: '3px',
+                                  gap: isVeryDense ? '1px' : '2px',
                                   alignItems: 'center',
                                   justifyContent: 'center',
                                 }}
@@ -1012,8 +1191,8 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                               ...pageCellStyle,
                               ...getColBgStyle('absences', 6),
                               verticalAlign: 'middle',
-                              lineHeight: 1.55,
-                              padding: '6px 8px',
+                              lineHeight: isVeryDense ? 1.18 : isDense ? 1.32 : 1.5,
+                              padding: isVeryDense ? '2px 4px' : isDense ? '3px 5px' : '5px 7px',
                               borderBottom: groupDividerBorder,
                             }}
                           >
@@ -1022,7 +1201,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                                 style={{
                                   display: 'flex',
                                   flexDirection: 'column',
-                                  gap: '3px',
+                                  gap: isVeryDense ? '1px' : '2px',
                                   alignItems: 'center',
                                   justifyContent: 'center',
                                 }}
@@ -1043,17 +1222,17 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
           })()}
 
           {(page.note || state.absences.note) && (
-            <div style={{ marginTop: '10px' }}>
-              {renderNoteBox(page.note || state.absences.note)}
+            <div style={{ marginTop: isVeryDense ? '5px' : '8px' }}>
+              {renderNoteBox(page.note || state.absences.note, isDense)}
             </div>
           )}
         </div>
 
-        <div style={{ marginTop: isDense ? '10px' : '16px' }}>
-          {renderStandardFooter(localizeText(state.absences.committeeRepName))}
+        <div style={{ marginTop: isVeryDense ? '5px' : isDense ? '8px' : '14px' }}>
+          {renderStandardFooter(localizeText(state.absences.committeeRepName), isDense)}
           <div
             style={{
-              marginTop: '8px',
+              marginTop: isVeryDense ? '4px' : '6px',
               display: 'flex',
               justifyContent: 'space-between',
               fontSize: '10px',
@@ -1066,13 +1245,373 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
             </span>
           </div>
         </div>
-      </div>
+      </AutoFitSingleA4Page>
     );
   };
 
-  /* Form د renders one dedicated A4 page per hall/sector */
+  const renderCombinedAbsencesSinglePage = (pages: SectorAbsencePage[]) => {
+    const absFields = t.examForms.forms.absences.fields;
+    const totalRows = pages.reduce((sum, p) => sum + Math.max(1, p.rows.length), 0);
+    const useTwoColumns =
+      pages.length >= 10 || (pages.length >= 6 && totalRows >= 14);
+    const hasCenterLogo = Boolean(
+      state.logo?.show && state.logo?.dataUrl && state.logo.position === 'center'
+    );
+    const availBody = Math.max(
+      220,
+      sheetMinHeight -
+        36 -
+        (hasCenterLogo ? 124 : 84) -
+        40 -
+        44 -
+        (state.absences.note ? 30 : 0) -
+        104 -
+        22
+    );
+    const effectiveRows = useTwoColumns ? Math.ceil(totalRows / 2) : totalRows;
+    const perRow = Math.floor(availBody / Math.max(1, effectiveRows));
+    const isDense = useTwoColumns || perRow < 38 || effectiveRows > (isPortrait ? 14 : 9);
+    const isVeryDense = perRow < 25 || effectiveRows > (isPortrait ? 20 : 13);
+    const fontSize = useTwoColumns
+      ? isVeryDense
+        ? Math.max(7.2, state.fontSize - 3.5)
+        : Math.max(8, state.fontSize - 2.5)
+      : isVeryDense
+      ? Math.max(7.5, state.fontSize - 3)
+      : isDense
+      ? Math.max(9, state.fontSize - 1)
+      : state.fontSize;
+    const cellH = isVeryDense
+      ? Math.max(14, Math.min(state.minBlankWriteHeight, perRow - 2))
+      : isDense
+      ? Math.max(20, Math.min(state.minBlankWriteHeight, perRow - 2))
+      : Math.min(68, Math.max(state.minBlankWriteHeight, perRow - 2));
+    const useAutoCellH = useTwoColumns || isVeryDense || totalRows >= 12;
+    const combinedCellStyle: React.CSSProperties = {
+      ...cellStyle,
+      padding: `${useTwoColumns ? 1.5 : isVeryDense ? 1.5 : isDense ? Math.min(state.rowPadding, 3) : state.rowPadding}px ${useTwoColumns ? 2.5 : isPortrait ? 3 : 5}px`,
+      height: useAutoCellH ? 'auto' : `${cellH}px`,
+      minHeight: useAutoCellH ? '15px' : undefined,
+      lineHeight: useTwoColumns || isVeryDense ? 1.15 : isDense ? 1.3 : 1.4,
+    };
+    const combinedThStyle: React.CSSProperties = {
+      ...thStyle,
+      padding: `${useTwoColumns || isVeryDense ? 3.5 : isDense ? 5 : Math.max(6, state.rowPadding)}px ${useTwoColumns ? 2.5 : isPortrait ? 3 : 5}px`,
+      lineHeight: useTwoColumns || isVeryDense ? 1.15 : 1.34,
+    };
+
+    const allHallsBadge = `${localizeText(state.header.subHeaderNote)} · ${formatNum(
+      pages.length
+    )} ${defaults.hallWord}`;
+
+    let splitIdx = pages.length;
+    if (useTwoColumns) {
+      let bestDiff = Infinity;
+      let leftCount = 0;
+      for (let i = 1; i < pages.length; i++) {
+        leftCount += Math.max(1, pages[i - 1].rows.length);
+        const rightCount = totalRows - leftCount;
+        const diff = Math.abs(leftCount - rightCount);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          splitIdx = i;
+        }
+      }
+    }
+
+    const pageColumns = useTwoColumns
+      ? [
+          { items: pages.slice(0, splitIdx), startIdx: 0 },
+          { items: pages.slice(splitIdx), startIdx: splitIdx },
+        ]
+      : [{ items: pages, startIdx: 0 }];
+
+    let runningRowIndex = 0;
+
+    const renderCombinedTable = (subset: SectorAbsencePage[], startHallIdx: number) => (
+      <table
+        style={{
+          width: '100%',
+          borderCollapse: 'collapse',
+          tableLayout: 'fixed',
+          fontSize: `${fontSize}px`,
+        }}
+      >
+        <thead style={{ display: 'table-header-group' }}>
+          <tr>
+            <th style={{ ...combinedThStyle, width: useTwoColumns ? '11%' : '9%' }}>
+              {absFields.sectorOrHall}
+            </th>
+            <th style={{ ...combinedThStyle, width: useTwoColumns ? '10%' : '9%' }}>
+              {absFields.gradeSection}
+            </th>
+            <th style={{ ...combinedThStyle, width: useTwoColumns ? '11%' : '10%' }}>
+              {absFields.subject}
+            </th>
+            <th style={{ ...combinedThStyle, width: useTwoColumns ? '14%' : '13%' }}>
+              {absFields.examDate}
+            </th>
+            <th style={{ ...combinedThStyle, width: useTwoColumns ? '19%' : '21%' }}>
+              {absFields.studentFullName}
+            </th>
+            <th style={{ ...combinedThStyle, width: useTwoColumns ? '12%' : '13%' }}>
+              {absFields.absenceReason}
+            </th>
+            <th style={{ ...combinedThStyle, width: useTwoColumns ? '14%' : '15%' }}>
+              {absFields.sectorProctor}
+            </th>
+            <th style={{ ...combinedThStyle, width: useTwoColumns ? '9%' : '10%' }}>
+              {absFields.signature}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {subset.map((hallPage, localIdx) => {
+            const hallIdx = startHallIdx + localIdx;
+            const rawHall = hallPage.sectorOrHall.trim();
+            const hallName = rawHall
+              ? formatNum(localizeText(rawHall))
+              : `${defaults.hallWord} ${formatNum(hallIdx + 1)}`;
+            const hallGrades = getGradesForHall(
+              rawHall || hallName,
+              state.absences.hallGrades,
+              proctoring
+            );
+            const rows = hallPage.rows;
+            if (rows.length === 0) {
+              const rowBgIdx = runningRowIndex++;
+              return (
+                <tr
+                  key={hallPage.id}
+                  style={{
+                    backgroundColor: getRowBg('absences', `${hallPage.id}_empty`, rowBgIdx),
+                  }}
+                >
+                  <td
+                    style={{
+                      ...combinedCellStyle,
+                      fontWeight: 700,
+                      color: palette.primary,
+                      borderBottom: `2px solid ${palette.strongBorder}`,
+                    }}
+                  >
+                    {hallName}
+                  </td>
+                  <td
+                    colSpan={7}
+                    style={{
+                      ...combinedCellStyle,
+                      borderBottom: `2px solid ${palette.strongBorder}`,
+                    }}
+                  >
+                    {hallGrades.length > 0
+                      ? hallGrades.map((g) => formatNum(localizeText(g))).join(' · ')
+                      : ''}
+                  </td>
+                </tr>
+              );
+            }
+
+            return rows.map((row, rIdx) => {
+              const rowBgIdx = runningRowIndex++;
+              const isHallFirst = rIdx === 0;
+              const isHallLast = rIdx === rows.length - 1;
+              const rowBottom = isHallLast
+                ? `2px solid ${palette.strongBorder}`
+                : `1px solid ${palette.border}`;
+              const weekday = row.examDate ? getWeekday(row.examDate, lang) : '';
+              const dateText = row.examDate
+                ? weekday
+                  ? `${weekday} · ${formatKurdishDate(row.examDate, lang)}`
+                  : formatKurdishDate(row.examDate, lang)
+                : '';
+              const rawProc =
+                row.sectorProctor.trim() ||
+                (proctoring && (row.sectorOrHall.trim() || rawHall || hallName) && row.examDate.trim()
+                  ? resolveProctorsForSectorAndDate(
+                      proctoring,
+                      row.examDate,
+                      row.sectorOrHall.trim() || rawHall || hallName
+                    )
+                  : '');
+
+              return (
+                <tr
+                  key={`${hallPage.id}_${row.id}`}
+                  style={{
+                    backgroundColor: getRowBg('absences', row.id, rowBgIdx),
+                    breakInside: 'avoid',
+                    pageBreakInside: 'avoid',
+                  }}
+                >
+                  {isHallFirst && (
+                    <td
+                      rowSpan={rows.length}
+                      style={{
+                        ...combinedCellStyle,
+                        fontWeight: 700,
+                        color: palette.primary,
+                        borderBottom: `2px solid ${palette.strongBorder}`,
+                      }}
+                    >
+                      <div>{hallName}</div>
+                      {hallGrades.length > 0 && (
+                        <div
+                          style={{
+                            marginTop: '2px',
+                            fontSize: `${Math.max(6.8, fontSize - 1.5)}px`,
+                            fontWeight: 600,
+                            opacity: 0.8,
+                          }}
+                        >
+                          {hallGrades.map((g) => formatNum(localizeText(g))).join(' · ')}
+                        </div>
+                      )}
+                    </td>
+                  )}
+                  <td
+                    style={{
+                      ...combinedCellStyle,
+                      ...getColBgStyle('absences', 0),
+                      fontWeight: 600,
+                      borderBottom: rowBottom,
+                    }}
+                  >
+                    {formatNum(localizeText(row.gradeSection))}
+                  </td>
+                  <td
+                    style={{
+                      ...combinedCellStyle,
+                      ...getColBgStyle('absences', 1),
+                      borderBottom: rowBottom,
+                    }}
+                  >
+                    {row.subject}
+                  </td>
+                  <td
+                    style={{
+                      ...combinedCellStyle,
+                      ...getColBgStyle('absences', 2),
+                      fontVariantNumeric: 'tabular-nums',
+                      borderBottom: rowBottom,
+                    }}
+                  >
+                    {dateText}
+                  </td>
+                  <td
+                    style={{
+                      ...combinedCellStyle,
+                      ...getColBgStyle('absences', 3),
+                      fontWeight: 600,
+                      borderBottom: rowBottom,
+                    }}
+                  >
+                    {row.studentFullName}
+                  </td>
+                  <td
+                    style={{
+                      ...combinedCellStyle,
+                      ...getColBgStyle('absences', 4),
+                      borderBottom: rowBottom,
+                    }}
+                  >
+                    {row.absenceReason}
+                  </td>
+                  <td
+                    style={{
+                      ...combinedCellStyle,
+                      ...getColBgStyle('absences', 5),
+                      borderBottom: rowBottom,
+                    }}
+                  >
+                    {rawProc}
+                  </td>
+                  <td
+                    style={{
+                      ...combinedCellStyle,
+                      ...getColBgStyle('absences', 6),
+                      borderBottom: rowBottom,
+                    }}
+                  >
+                    {row.signature}
+                  </td>
+                </tr>
+              );
+            });
+          })}
+        </tbody>
+      </table>
+    );
+
+    return (
+      <AutoFitSingleA4Page
+        key="absences_combined_single"
+        sheetRef={sheetRef}
+        dir={dir}
+        isRtl={isRtl}
+        sheetWidth={sheetWidth}
+        sheetMinHeight={sheetMinHeight}
+        padding={useTwoColumns || isVeryDense ? '10px 14px' : isDense ? '13px 16px' : '18px 22px'}
+        fontFamily={fontStack}
+        borderColor={palette.strongBorder}
+      >
+        <div>
+          {renderOfficialHeader(resolvedFormTitle, allHallsBadge, isDense)}
+
+          {useTwoColumns ? (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: '8px',
+                alignItems: 'start',
+              }}
+            >
+              {pageColumns.map((col, colIdx) => (
+                <div key={colIdx}>{renderCombinedTable(col.items, col.startIdx)}</div>
+              ))}
+            </div>
+          ) : (
+            renderCombinedTable(pages, 0)
+          )}
+
+          {state.absences.note && (
+            <div style={{ marginTop: isVeryDense ? '5px' : '8px' }}>
+              {renderNoteBox(state.absences.note, isDense)}
+            </div>
+          )}
+        </div>
+
+        <div style={{ marginTop: isVeryDense ? '5px' : isDense ? '8px' : '14px' }}>
+          {renderStandardFooter(localizeText(state.absences.committeeRepName), isDense)}
+          <div
+            style={{
+              marginTop: isVeryDense ? '4px' : '6px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              fontSize: '10px',
+              color: '#64748b',
+            }}
+          >
+            <span>{t.examForms.sheet.autoRecordBadge} · A4</span>
+            <span>{localizeText(state.header.schoolName)}</span>
+          </div>
+        </div>
+      </AutoFitSingleA4Page>
+    );
+  };
+
+  /* Form د renders one dedicated A4 page per hall/sector, or all halls combined on one A4 page */
   if (state.activeForm === 'absences') {
     const pages = state.absences.pages ?? [];
+    if (state.absences.combineAllHallsOnOnePage && pages.length > 0) {
+      return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+          {renderCombinedAbsencesSinglePage(pages)}
+        </div>
+      );
+    }
+
     const pagesToRender = state.absences.printAllPages
       ? pages
       : [
@@ -1708,28 +2247,17 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                 )} ${t.common.from} ${formatNum(pages.length)}`
               : undefined;
           return (
-            <div
+            <AutoFitSingleA4Page
               key={`audit_page_${pageIdx}`}
-              ref={pageIdx === 0 ? sheetRef : undefined}
+              sheetRef={pageIdx === 0 ? sheetRef : undefined}
               dir={dir}
-              className="print-only-sheet exam-form-sheet mx-auto"
-              style={{
-                width: `${sheetWidth}px`,
-                minHeight: `${sheetMinHeight}px`,
-                backgroundColor: '#ffffff',
-                color: '#0f172a',
-                padding: layout.sheetPadding,
-                fontFamily: fontStack,
-                boxSizing: 'border-box',
-                border: `2px solid ${palette.strongBorder}`,
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                pageBreakBefore: pageIdx > 0 ? 'always' : 'auto',
-                breakBefore: pageIdx > 0 ? 'page' : 'auto',
-                breakInside: 'avoid',
-                pageBreakInside: 'avoid',
-              }}
+              isRtl={isRtl}
+              sheetWidth={sheetWidth}
+              sheetMinHeight={sheetMinHeight}
+              padding={layout.sheetPadding}
+              fontFamily={fontStack}
+              borderColor={palette.strongBorder}
+              pageBreakBefore={pageIdx > 0}
             >
               <div>
                 {renderOfficialHeader(undefined, pageBadge, layout.compactChrome)}
@@ -1932,7 +2460,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                 </span>
                 <span>{localizeText(state.header.schoolName)}</span>
               </div>
-            </div>
+            </AutoFitSingleA4Page>
           );
         });
       }
@@ -1979,28 +2507,17 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                 )} ${t.common.from} ${formatNum(pages.length)}`
               : undefined;
           return (
-            <div
+            <AutoFitSingleA4Page
               key={`bp_page_${pageIdx}`}
-              ref={pageIdx === 0 ? sheetRef : undefined}
+              sheetRef={pageIdx === 0 ? sheetRef : undefined}
               dir={dir}
-              className="print-only-sheet exam-form-sheet mx-auto"
-              style={{
-                width: `${sheetWidth}px`,
-                minHeight: `${sheetMinHeight}px`,
-                backgroundColor: '#ffffff',
-                color: '#0f172a',
-                padding: layout.sheetPadding,
-                fontFamily: fontStack,
-                boxSizing: 'border-box',
-                border: `2px solid ${palette.strongBorder}`,
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                pageBreakBefore: pageIdx > 0 ? 'always' : 'auto',
-                breakBefore: pageIdx > 0 ? 'page' : 'auto',
-                breakInside: 'avoid',
-                pageBreakInside: 'avoid',
-              }}
+              isRtl={isRtl}
+              sheetWidth={sheetWidth}
+              sheetMinHeight={sheetMinHeight}
+              padding={layout.sheetPadding}
+              fontFamily={fontStack}
+              borderColor={palette.strongBorder}
+              pageBreakBefore={pageIdx > 0}
             >
               <div>
                 {renderOfficialHeader(undefined, pageBadge, layout.compactChrome)}
@@ -2146,7 +2663,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                 </span>
                 <span>{localizeText(state.header.schoolName)}</span>
               </div>
-            </div>
+            </AutoFitSingleA4Page>
           );
         });
       }
@@ -2193,28 +2710,17 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                 )} ${t.common.from} ${formatNum(pages.length)}`
               : undefined;
           return (
-            <div
+            <AutoFitSingleA4Page
               key={`bt_page_${pageIdx}`}
-              ref={pageIdx === 0 ? sheetRef : undefined}
+              sheetRef={pageIdx === 0 ? sheetRef : undefined}
               dir={dir}
-              className="print-only-sheet exam-form-sheet mx-auto"
-              style={{
-                width: `${sheetWidth}px`,
-                minHeight: `${sheetMinHeight}px`,
-                backgroundColor: '#ffffff',
-                color: '#0f172a',
-                padding: layout.sheetPadding,
-                fontFamily: fontStack,
-                boxSizing: 'border-box',
-                border: `2px solid ${palette.strongBorder}`,
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                pageBreakBefore: pageIdx > 0 ? 'always' : 'auto',
-                breakBefore: pageIdx > 0 ? 'page' : 'auto',
-                breakInside: 'avoid',
-                pageBreakInside: 'avoid',
-              }}
+              isRtl={isRtl}
+              sheetWidth={sheetWidth}
+              sheetMinHeight={sheetMinHeight}
+              padding={layout.sheetPadding}
+              fontFamily={fontStack}
+              borderColor={palette.strongBorder}
+              pageBreakBefore={pageIdx > 0}
             >
               <div>
                 {renderOfficialHeader(undefined, pageBadge, layout.compactChrome)}
@@ -2363,7 +2869,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                 </span>
                 <span>{localizeText(state.header.schoolName)}</span>
               </div>
-            </div>
+            </AutoFitSingleA4Page>
           );
         });
       }
@@ -2406,28 +2912,17 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                 )} ${t.common.from} ${formatNum(pages.length)}`
               : undefined;
           return (
-            <div
+            <AutoFitSingleA4Page
               key={`q_page_${pageIdx}`}
-              ref={pageIdx === 0 ? sheetRef : undefined}
+              sheetRef={pageIdx === 0 ? sheetRef : undefined}
               dir={dir}
-              className="print-only-sheet exam-form-sheet mx-auto"
-              style={{
-                width: `${sheetWidth}px`,
-                minHeight: `${sheetMinHeight}px`,
-                backgroundColor: '#ffffff',
-                color: '#0f172a',
-                padding: layout.sheetPadding,
-                fontFamily: fontStack,
-                boxSizing: 'border-box',
-                border: `2px solid ${palette.strongBorder}`,
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                pageBreakBefore: pageIdx > 0 ? 'always' : 'auto',
-                breakBefore: pageIdx > 0 ? 'page' : 'auto',
-                breakInside: 'avoid',
-                pageBreakInside: 'avoid',
-              }}
+              isRtl={isRtl}
+              sheetWidth={sheetWidth}
+              sheetMinHeight={sheetMinHeight}
+              padding={layout.sheetPadding}
+              fontFamily={fontStack}
+              borderColor={palette.strongBorder}
+              pageBreakBefore={pageIdx > 0}
             >
               <div>
                 {renderOfficialHeader(undefined, pageBadge, layout.compactChrome)}
@@ -2541,7 +3036,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = ({ state, proctoring,
                 </span>
                 <span>{localizeText(state.header.schoolName)}</span>
               </div>
-            </div>
+            </AutoFitSingleA4Page>
           );
         });
       }

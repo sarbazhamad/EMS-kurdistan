@@ -206,6 +206,7 @@ export interface ExamFormsState {
   absences: {
     activePageId: string;
     printAllPages: boolean;
+    combineAllHallsOnOnePage?: boolean;
     mirrorFromFirstHall?: boolean;
     noAutoDateMigrated?: boolean;
     scheduleDateRestoredMigrated?: boolean;

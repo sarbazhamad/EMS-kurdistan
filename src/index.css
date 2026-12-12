@@ -94,6 +94,14 @@
     height: 97vh !important;
     min-height: 97vh !important;
     max-height: 97vh !important;
+    overflow: hidden !important;
+  }
+
+  .exam-form-single-page {
+    min-height: 97vh !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
   }
 
   .print-only-sheet th,
@@ -130,6 +138,7 @@
   display: block !important;
 }
 
+.export-capture-mode.export-overflow-visible,
 .export-capture-mode .export-overflow-visible {
   overflow: visible !important;
 }

@@ -360,18 +360,15 @@ async function captureElementAsDataUrl(
     element.classList.add('export-capture-mode');
   }
   await waitForPaint();
-  const captureWidth = Math.max(
-    element.scrollWidth,
-    element.offsetWidth,
-    element.clientWidth,
-    1
-  );
-  const captureHeight = Math.max(
-    element.scrollHeight,
-    element.offsetHeight,
-    element.clientHeight,
-    1
-  );
+  const isFixedPage =
+    element.classList.contains('exam-form-single-page') ||
+    element.classList.contains('exam-form-cover');
+  const captureWidth = isFixedPage
+    ? Math.max(element.offsetWidth, element.clientWidth, 1)
+    : Math.max(element.scrollWidth, element.offsetWidth, element.clientWidth, 1);
+  const captureHeight = isFixedPage
+    ? Math.max(element.offsetHeight, element.clientHeight, 1)
+    : Math.max(element.scrollHeight, element.offsetHeight, element.clientHeight, 1);
   const baseOptions = {
     quality: 1.0,
     width: captureWidth,

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   AlertTriangle,
   BookMarked,
@@ -166,6 +167,7 @@ interface FormsUiCopy {
   addHallPageBtn: string;
   hallPagesCountLabel: (n: string) => string;
   printAllPagesToggle: string;
+  combineAllHallsToggle: string;
   activePageSettings: (name: string) => string;
   mainPageBadge: string;
   likeHall1Btn: string;
@@ -340,6 +342,7 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
     addHallPageBtn: 'لاپەڕەی هۆڵ',
     hallPagesCountLabel: (n) => `لاپەڕەکانی هۆڵ / کەرتەکان (${n} لاپەڕە):`,
     printAllPagesToggle: 'پیشاندان و چاپکردنی هەموو لاپەڕەکان پێکەوە',
+    combineAllHallsToggle: 'کۆکردنەوەی هەموو کەرت و هۆڵەکان لە یەک لاپەڕەدا',
     activePageSettings: (name) => `ڕێکخستنی لاپەڕەی چالاک (${name})`,
     mainPageBadge: 'لاپەڕەی سەرەکی',
     likeHall1Btn: 'وەک هۆڵی ١',
@@ -512,6 +515,7 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
     addHallPageBtn: 'لاپەڕێ هۆلێ',
     hallPagesCountLabel: (n) => `لاپەڕێن هۆل / کەرتان (${n} لاپەڕە):`,
     printAllPagesToggle: 'نیشاندان و چاپکرنا هەمی لاپەڕان پێکڤە',
+    combineAllHallsToggle: 'کۆمکرنا هەمی کەرت و هۆلان د ئێک لاپەڕی دا',
     activePageSettings: (name) => `رێکخستنا لاپەڕێ چالاک (${name})`,
     mainPageBadge: 'لاپەڕێ سەرەکی',
     likeHall1Btn: 'وەک هۆلا ١',
@@ -684,6 +688,7 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
     addHallPageBtn: 'صفحة قاعة',
     hallPagesCountLabel: (n) => `صفحات القاعات / القطاعات (${n} صفحة):`,
     printAllPagesToggle: 'عرض وطباعة جميع الصفحات معاً',
+    combineAllHallsToggle: 'جمع جميع القطاعات والقاعات في صفحة واحدة',
     activePageSettings: (name) => `إعدادات الصفحة النشطة (${name})`,
     mainPageBadge: 'الصفحة الرئيسية',
     likeHall1Btn: 'مثل القاعة ١',
@@ -856,6 +861,7 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
     addHallPageBtn: 'Hall Page',
     hallPagesCountLabel: (n) => `Hall / Sector Pages (${n} pages):`,
     printAllPagesToggle: 'Preview & print all pages together',
+    combineAllHallsToggle: 'Combine all sectors & halls on one page',
     activePageSettings: (name) => `Active Page Settings (${name})`,
     mainPageBadge: 'Master Template',
     likeHall1Btn: 'Match Hall 1',
@@ -1047,7 +1053,7 @@ export const ExamFormsManager: React.FC = () => {
     const ro = new ResizeObserver(updateHeight);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [state.activeForm, state.orientation, state.absences.pages, state.dailyHandover.pages, state.absences.printAllPages, state.dailyHandover.printAllPages, state.audit.rows.length, state.bookletProctor.rows.length, state.bookletTeacher.rows.length, state.questions.rows.length]);
+  }, [state.activeForm, state.orientation, state.absences.pages, state.dailyHandover.pages, state.absences.printAllPages, state.absences.combineAllHallsOnOnePage, state.dailyHandover.printAllPages, state.audit.rows.length, state.bookletProctor.rows.length, state.bookletTeacher.rows.length, state.questions.rows.length]);
 
   useEffect(() => {
     try {
@@ -1257,6 +1263,19 @@ export const ExamFormsManager: React.FC = () => {
     );
 
   const handlePrint = () => {
+    const target = sheetRef.current ?? pdfContainerRef.current;
+    const wasHiddenOnMobile = Boolean(
+      target && target.offsetParent === null && mobileView === 'editor'
+    );
+    if (wasHiddenOnMobile) {
+      flushSync(() => {
+        setMobileView('preview');
+      });
+      const restoreMobileView = () => {
+        setMobileView('editor');
+      };
+      window.addEventListener('afterprint', restoreMobileView, { once: true });
+    }
     triggerPrintWithPdfFallback(() => {
       void handleDownloadPdf();
     });
@@ -1279,7 +1298,9 @@ export const ExamFormsManager: React.FC = () => {
         await waitForUnscaledLayout();
       }
       const suffix =
-        state.activeForm === 'absences' && activeAbsencePage?.sectorOrHall
+        state.activeForm === 'absences' &&
+        !state.absences.combineAllHallsOnOnePage &&
+        activeAbsencePage?.sectorOrHall
           ? `-${localizeText(activeAbsencePage.sectorOrHall)}`
           : '';
       await exportElementAsPng(
@@ -1310,7 +1331,9 @@ export const ExamFormsManager: React.FC = () => {
       if (wasHiddenOnMobile) {
         await waitForUnscaledLayout();
       }
-      const isMultiAbsence = state.activeForm === 'absences' && state.absences.printAllPages;
+      const isMultiAbsence =
+        state.activeForm === 'absences' &&
+        (state.absences.printAllPages || Boolean(state.absences.combineAllHallsOnOnePage));
       const suffix =
         state.activeForm === 'absences' && !isMultiAbsence && activeAbsencePage?.sectorOrHall
           ? `-${localizeText(activeAbsencePage.sectorOrHall)}`
@@ -3022,7 +3045,9 @@ export const ExamFormsManager: React.FC = () => {
                 <Printer className="h-3.5 w-3.5" />
                 {state.activeForm === 'daily-handover' && state.dailyHandover.printAllPages
                   ? uiCopy.printAllCount(formatNum(state.dailyHandover.pages.length))
-                  : state.activeForm === 'absences' && state.absences.printAllPages
+                  : state.activeForm === 'absences' &&
+                    state.absences.printAllPages &&
+                    !state.absences.combineAllHallsOnOnePage
                   ? uiCopy.printAllCount(formatNum(state.absences.pages.length))
                   : t.examForms.actions.printCurrent}
               </button>
@@ -4954,23 +4979,44 @@ export const ExamFormsManager: React.FC = () => {
                         <span className="font-bold text-indigo-950">
                           {uiCopy.hallPagesCountLabel(formatNum(state.absences.pages.length))}
                         </span>
-                        <label className="inline-flex items-center gap-1.5 font-semibold text-indigo-900 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={state.absences.printAllPages}
-                            onChange={(e) =>
-                              setState((prev) => ({
-                                ...prev,
-                                absences: {
-                                  ...prev.absences,
-                                  printAllPages: e.target.checked,
-                                },
-                              }))
-                            }
-                            className="h-4 w-4 accent-purple-700"
-                          />
-                          {uiCopy.printAllPagesToggle}
-                        </label>
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+                          <label className="inline-flex items-center gap-1.5 font-semibold text-indigo-900 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(state.absences.combineAllHallsOnOnePage)}
+                              onChange={(e) =>
+                                setState((prev) => ({
+                                  ...prev,
+                                  absences: {
+                                    ...prev.absences,
+                                    combineAllHallsOnOnePage: e.target.checked,
+                                  },
+                                }))
+                              }
+                              className="h-4 w-4 accent-purple-700"
+                            />
+                            {uiCopy.combineAllHallsToggle}
+                          </label>
+                          {!state.absences.combineAllHallsOnOnePage && (
+                            <label className="inline-flex items-center gap-1.5 font-semibold text-indigo-900 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={state.absences.printAllPages}
+                                onChange={(e) =>
+                                  setState((prev) => ({
+                                    ...prev,
+                                    absences: {
+                                      ...prev.absences,
+                                      printAllPages: e.target.checked,
+                                    },
+                                  }))
+                                }
+                                className="h-4 w-4 accent-purple-700"
+                              />
+                              {uiCopy.printAllPagesToggle}
+                            </label>
+                          )}
+                        </div>
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-200/80 bg-white/80 px-2.5 py-2">

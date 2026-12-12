@@ -1372,6 +1372,7 @@ export function createInitialExamFormsState(lang: AppLanguage = 'ckb'): ExamForm
     absences: {
       activePageId: absencePages[0]?.id ?? '',
       printAllPages: false,
+      combineAllHallsOnOnePage: false,
       mirrorFromFirstHall: true,
       noAutoDateMigrated: true,
       scheduleDateRestoredMigrated: true,
@@ -1635,6 +1636,7 @@ export function normalizeExamFormsState(
         hallGrades: mergedHallGrades,
         activePageId: activeAbsencePageId,
         printAllPages: Boolean(raw.absences?.printAllPages),
+        combineAllHallsOnOnePage: Boolean(raw.absences?.combineAllHallsOnOnePage),
         mirrorFromFirstHall: raw.absences?.mirrorFromFirstHall ?? true,
         noAutoDateMigrated: true,
         scheduleDateRestoredMigrated: true,
