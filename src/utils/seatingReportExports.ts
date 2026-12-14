@@ -549,6 +549,20 @@ function buildOfficeReportTablesHtml(
         </tbody>
       </table>
 
+      ${
+        isWord
+          ? `<br clear="all" style="page-break-before:always;mso-special-character:line-break;" />
+             <table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;width:100%;margin-bottom:12px;direction:${dir};">
+               <tr>
+                 <td style="background:#0f1e38;color:#ffffff;padding:10px 14px;text-align:center;border:1px solid #0f1e38;">
+                   <div style="font-size:11pt;font-weight:bold;">${escHtml(loc(state.header.directorate))} — ${escHtml(loc(state.header.schoolName))}</div>
+                   <div style="font-size:14pt;font-weight:bold;margin-top:4px;color:#fef08a;">${escHtml(copy.reportTitle)}</div>
+                   <div style="font-size:10pt;margin-top:3px;">${escHtml(loc(state.header.examCycle))} · ${escHtml(num(loc(state.header.academicYear)))}</div>
+                 </td>
+               </tr>
+             </table>`
+          : ''
+      }
       <div style="font-size:11.5pt;font-weight:bold;color:#0f1e38;margin:10px 0 6px 0;">${escHtml(copy.summarySectionTitle)}</div>
       <table border="1" cellspacing="0" cellpadding="5" style="border-collapse:collapse;width:100%;margin-bottom:18px;direction:${dir};">
         <thead>
