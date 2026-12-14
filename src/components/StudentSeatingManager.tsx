@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BarChart3,
   Check,
   ChevronDown,
   ChevronUp,
@@ -10,6 +11,7 @@ import {
   FileJson,
   FileSpreadsheet,
   Image as ImageIcon,
+  LayoutGrid,
   Link2,
   ListOrdered,
   Minus,
@@ -69,6 +71,7 @@ import {
 import { exportElementAsPdf, exportElementAsPng, triggerPrintWithPdfFallback } from '../utils/exportHelpers';
 import { LogoSizeControl } from './AnchoredLogo';
 import { FontPickerControl } from './FontPickerControl';
+import { HallStageReportView } from './HallStageReportView';
 import { StudentSeatingSheet } from './StudentSeatingSheet';
 
 const STORAGE_KEY = 'zend_student_seating_v2';
@@ -699,6 +702,7 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
   });
 
   const [activeTab, setActiveTab] = useState<ManagerTab>('students');
+  const [workspaceView, setWorkspaceView] = useState<'chart' | 'report'>('chart');
 
   // Student entry defaults
   const [entryGrade, setEntryGrade] = useState<string>(() => GRADE_PRESETS[lang][3]);
@@ -778,7 +782,7 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
     const ro = new ResizeObserver(updateScale);
     ro.observe(frameEl);
     return () => ro.disconnect();
-  }, [baseSheetWidth]);
+  }, [baseSheetWidth, workspaceView]);
 
   useEffect(() => {
     const el = sheetRef.current;
@@ -791,7 +795,7 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
     const ro = new ResizeObserver(updateHeight);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [state.paperSize, state.orientation, state.printAllHalls, state.activeHallId, state.halls]);
+  }, [state.paperSize, state.orientation, state.printAllHalls, state.activeHallId, state.halls, workspaceView]);
 
   useEffect(() => {
     try {
@@ -1585,7 +1589,7 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
       await exportElementAsPdf(
         sheetRef.current,
         `student-seating-${fmt}-${Date.now()}.pdf`,
-        { format: fmt, orientation: state.orientation }
+        { format: fmt, orientation: state.orientation, marginMm: 7 }
       );
     } catch {
       // Handled gracefully without throwing an unhandled rejection
@@ -1741,6 +1745,28 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
               </span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={() =>
+              setWorkspaceView((prev) => (prev === 'report' ? 'chart' : 'report'))
+            }
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+              workspaceView === 'report'
+                ? 'border-indigo-700 bg-indigo-700 text-white'
+                : 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+            }`}
+          >
+            <BarChart3 className="h-3.5 w-3.5" />
+            <span>
+              {lang === 'en'
+                ? 'Halls & Grades Report'
+                : lang === 'ar'
+                ? 'تقرير القاعات والمراحل'
+                : lang === 'badini'
+                ? 'راپۆرتا هۆڵ و قۆناغان'
+                : 'ڕاپۆرتی هۆڵ و قۆناغ و گرووپ'}
+            </span>
+          </button>
         </div>
         {usedFallbackLongLink && (
           <p className="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5">
@@ -2589,8 +2615,63 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
           )}
         </aside>
 
-        {/* RIGHT PANEL: INLINE HALL CONTROLS + LIVE A4 / A3 SHEET */}
+        {/* RIGHT PANEL: VIEW SWITCHER + LIVE A4 / A3 SHEET OR HALLS/GRADES REPORT */}
         <section className="xl:col-span-8 space-y-3 print:w-full print:space-y-0">
+          <div className="no-print flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-white p-1.5">
+            <button
+              type="button"
+              onClick={() => setWorkspaceView('chart')}
+              className={`flex-1 min-w-[160px] inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                workspaceView === 'chart'
+                  ? 'bg-[#0f1e38] text-white shadow-xs'
+                  : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                {lang === 'en'
+                  ? 'Seating Map (Halls)'
+                  : lang === 'ar'
+                  ? 'مخطط توزيع القاعات'
+                  : lang === 'badini'
+                  ? 'نەخشێ دابەشکرنا هۆلان'
+                  : 'نەخشەی دابەشکردنی هۆڵەکان'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setWorkspaceView('report')}
+              className={`flex-1 min-w-[180px] inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                workspaceView === 'report'
+                  ? 'bg-indigo-700 text-white shadow-xs'
+                  : 'text-slate-700 hover:bg-indigo-50 hover:text-indigo-900'
+              }`}
+            >
+              <BarChart3 className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                {lang === 'en'
+                  ? 'Halls, Grades & Branches Report'
+                  : lang === 'ar'
+                  ? 'تقرير القاعات والمراحل والفروع'
+                  : lang === 'badini'
+                  ? 'راپۆرتا هۆڵ و قۆناغ و گرووپان'
+                  : 'ڕاپۆرتی هۆڵ و قۆناغ و گرووپەکان'}
+              </span>
+            </button>
+          </div>
+
+          {workspaceView === 'report' ? (
+            <HallStageReportView
+              state={state}
+              onChangeOrientation={(orientation) =>
+                setState((prev) => ({ ...prev, orientation }))
+              }
+              onChangePaperSize={(paperSize) =>
+                setState((prev) => ({ ...prev, paperSize }))
+              }
+            />
+          ) : (
+            <>
           <div className="no-print rounded-xl border border-slate-200 bg-white p-3 space-y-3">
             {/* Row 1: Halls Switcher + Active Hall Rows/Columns Steppers (+/-) */}
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3064,6 +3145,8 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
               </div>
             </div>
           </div>
+            </>
+          )}
         </section>
       </div>
 

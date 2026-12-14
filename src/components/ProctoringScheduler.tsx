@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
   AlertTriangle,
@@ -503,18 +503,21 @@ export const ProctoringScheduler: React.FC = () => {
   const isA3 = paperSize === 'A3';
   const targetWidthPx = isA3
     ? state.orientation === 'landscape'
-      ? 1520
-      : 1080
+      ? 1540
+      : 1100
     : state.orientation === 'landscape'
     ? 1080
     : 780;
   const targetHeightPx = isA3
     ? state.orientation === 'landscape'
       ? 1065
-      : 1515
+      : 1555
     : state.orientation === 'landscape'
     ? 740
-    : 1075;
+    : 1110;
+
+  const isVerySparse = daysToRender.length <= 4 && hallCount <= 4;
+  const isSparse = daysToRender.length <= 7 && hallCount <= 5;
 
   const compactFontSizePx =
     daysToRender.length > 12 || hallCount > 11 || rowSlots > 28
@@ -525,9 +528,29 @@ export const ProctoringScheduler: React.FC = () => {
       ? isA3
         ? 10.5
         : 9
+      : isVerySparse
+      ? isA3
+        ? 16
+        : 13.5
+      : isSparse
+      ? isA3
+        ? 14
+        : 12.2
       : isA3
       ? 12.5
       : 11;
+
+  const dayColWidthPct =
+    hallCount <= 2
+      ? 24
+      : hallCount <= 4
+      ? 20
+      : hallCount <= 6
+      ? 16
+      : hallCount <= 9
+      ? 13
+      : 10;
+  const hallColWidthPct = (100 - dayColWidthPct) / hallCount;
 
   const exportWidthPx =
     hallCount > 8
@@ -557,6 +580,72 @@ export const ProctoringScheduler: React.FC = () => {
     Math.min(1, Number(Math.min(heightZoom, widthZoom).toFixed(3)))
   );
   const needsMultiPageBreak = estTotalHeight * printZoom > targetHeightPx * 1.03;
+
+  const fitProctoringSheet = useCallback(
+    (enable: boolean, forPrint = false) => {
+      const sheet = sheetRef.current;
+      if (!sheet) return;
+      const table = sheet.querySelector<HTMLTableElement>('.proctoring-print-table');
+      const rows = table
+        ? Array.from(table.tBodies).flatMap((tb) => Array.from(tb.rows))
+        : [];
+      rows.forEach((tr) => {
+        tr.style.height = '';
+      });
+
+      if (!enable || needsMultiPageBreak || rows.length === 0) {
+        if (forPrint) sheet.classList.remove('export-capture-mode');
+        sheet.style.minHeight = '';
+        sheet.style.display = '';
+        sheet.style.flexDirection = '';
+        sheet.style.justifyContent = '';
+        return;
+      }
+
+      if (forPrint) {
+        sheet.classList.add('export-capture-mode');
+      }
+      sheet.style.display = 'flex';
+      sheet.style.flexDirection = 'column';
+      sheet.style.justifyContent = 'space-between';
+      sheet.style.minHeight = `${targetHeightPx}px`;
+
+      const curH = sheet.scrollHeight;
+      const slack = Math.floor(targetHeightPx - curH);
+      if (slack > 4) {
+        const baseHeights = rows.map((tr) => tr.offsetHeight);
+        const extraEach = Math.floor(slack / rows.length);
+        const remainder = slack - extraEach * rows.length;
+        rows.forEach((tr, i) => {
+          const nextH = Math.floor(baseHeights[i] + extraEach + (i < remainder ? 1 : 0));
+          if (nextH > 0) tr.style.height = `${nextH}px`;
+        });
+        const afterH = sheet.scrollHeight;
+        if (afterH > targetHeightPx) {
+          const over = Math.ceil(afterH - targetHeightPx);
+          const trimEach = Math.floor(over / rows.length);
+          const trimRem = over - trimEach * rows.length;
+          rows.forEach((tr, i) => {
+            const cur = parseFloat(tr.style.height) || baseHeights[i];
+            const adj = Math.max(baseHeights[i], cur - trimEach - (i < trimRem ? 1 : 0));
+            tr.style.height = `${adj}px`;
+          });
+        }
+      }
+    },
+    [needsMultiPageBreak, targetHeightPx]
+  );
+
+  useEffect(() => {
+    const onBeforePrint = () => fitProctoringSheet(true, true);
+    const onAfterPrint = () => fitProctoringSheet(false, true);
+    window.addEventListener('beforeprint', onBeforePrint);
+    window.addEventListener('afterprint', onAfterPrint);
+    return () => {
+      window.removeEventListener('beforeprint', onBeforePrint);
+      window.removeEventListener('afterprint', onAfterPrint);
+    };
+  }, [fitProctoringSheet]);
 
   const getExportSuffix = () => {
     const sizeTag = paperSize;
@@ -589,6 +678,10 @@ export const ProctoringScheduler: React.FC = () => {
       await new Promise<void>((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
       );
+      fitProctoringSheet(true, false);
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      );
       const base = t.proctoring.exports.pngFileName.replace(/\.png$/i, '');
       await exportElementAsPng(
         sheetRef.current,
@@ -599,6 +692,7 @@ export const ProctoringScheduler: React.FC = () => {
     } catch {
       showToast(t.proctoring.toasts.pngErr);
     } finally {
+      fitProctoringSheet(false, false);
       setIsExportingPng(false);
     }
   };
@@ -614,16 +708,21 @@ export const ProctoringScheduler: React.FC = () => {
       await new Promise<void>((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
       );
+      fitProctoringSheet(true, false);
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      );
       const base = t.proctoring.exports.pdfFileName.replace(/\.pdf$/i, '');
       await exportElementAsPdf(sheetRef.current, `${base}${getExportSuffix()}.pdf`, {
         format: isA3 ? 'a3' : 'a4',
         orientation: state.orientation,
-        marginMm: 5,
+        marginMm: 7,
       });
       showToast(t.proctoring.toasts.pdfOk);
     } catch {
       showToast(t.proctoring.toasts.pdfErr);
     } finally {
+      fitProctoringSheet(false, false);
       setIsExportingPdf(false);
     }
   };
@@ -644,20 +743,29 @@ export const ProctoringScheduler: React.FC = () => {
   // Build dynamic A4 / A3 single-page print orientation CSS
   const printPageStyle = `
     @media print {
-      @page { size: ${paperSize} ${state.orientation}; margin: 5mm; }
+      @page { size: ${paperSize} ${state.orientation}; margin: 7mm; }
       .proctoring-sheet-root {
         width: ${printZoom < 0.99 ? `${Math.round(targetWidthPx / printZoom)}px` : '100%'} !important;
         max-width: none !important;
-        min-height: 0 !important;
+        min-height: ${needsMultiPageBreak ? '0' : '98vh'} !important;
+        display: flex !important;
+        flex-direction: column !important;
+        justify-content: space-between !important;
         border: none !important;
         padding: 8px 10px !important;
         overflow: visible !important;
         zoom: ${printZoom};
         ${needsMultiPageBreak ? 'break-inside: auto !important; page-break-inside: auto !important;' : ''}
       }
+      .proctoring-table-wrap {
+        flex: 1 0 auto !important;
+        display: flex !important;
+        flex-direction: column !important;
+      }
       .proctoring-print-table {
-        table-layout: ${hallCount > 5 ? 'fixed' : 'auto'} !important;
+        table-layout: fixed !important;
         font-size: ${compactFontSizePx}px !important;
+        height: ${needsMultiPageBreak ? 'auto' : '100%'} !important;
       }
       .proctoring-print-table tr {
         break-inside: avoid;
@@ -666,7 +774,7 @@ export const ProctoringScheduler: React.FC = () => {
       .proctoring-print-table th,
       .proctoring-print-table td {
         min-width: 0 !important;
-        padding: ${daysToRender.length > 9 || hallCount > 8 ? '2.5px 3px' : '5px 6px'} !important;
+        padding: ${daysToRender.length > 9 || hallCount > 8 ? '2.5px 3px' : isSparse ? '8px 8px' : '5px 6px'} !important;
         word-break: break-word;
       }
     }
@@ -1069,7 +1177,7 @@ export const ProctoringScheduler: React.FC = () => {
               fontFamily: bodyFont,
             }}
             className={`print-only-sheet proctoring-sheet-root overflow-hidden print:overflow-visible export-overflow-visible rounded-xl border border-slate-200 bg-white shadow-sm ${
-              isExporting ? '' : 'p-5 sm:p-8'
+              isExporting ? 'export-capture-mode' : 'p-5 sm:p-8'
             }`}
           >
             {/* Official Header */}
@@ -1159,18 +1267,27 @@ export const ProctoringScheduler: React.FC = () => {
             </div>
 
             {/* Proctoring Matrix Table */}
-            <div className="export-overflow-visible overflow-x-auto print:overflow-visible">
+            <div className="proctoring-table-wrap export-overflow-visible overflow-x-auto print:overflow-visible">
               <table
                 className="proctoring-print-table w-full border-collapse text-xs sm:text-sm"
                 style={
                   isExporting
                     ? {
-                        tableLayout: hallCount > 5 ? 'fixed' : 'auto',
+                        tableLayout: 'fixed',
                         fontSize: `${compactFontSizePx}px`,
+                        height: needsMultiPageBreak ? 'auto' : '100%',
                       }
-                    : undefined
+                    : {
+                        tableLayout: 'fixed',
+                      }
                 }
               >
+                <colgroup>
+                  <col style={{ width: `${dayColWidthPct}%` }} />
+                  {state.halls.map((h) => (
+                    <col key={`col_${h.id}`} style={{ width: `${hallColWidthPct.toFixed(3)}%` }} />
+                  ))}
+                </colgroup>
                 <thead>
                   <tr className="bg-[#0f1e38] text-white">
                     <th className="border border-slate-300 px-2.5 py-2 text-center font-semibold whitespace-nowrap">
@@ -1180,7 +1297,7 @@ export const ProctoringScheduler: React.FC = () => {
                       <th
                         key={hall.id}
                         className={`border border-slate-300 px-2 py-2 text-center font-semibold ${
-                          isExporting ? 'min-w-0 break-words' : 'min-w-[140px] print:min-w-0'
+                          isExporting ? 'min-w-0 break-words' : 'min-w-[110px] print:min-w-0'
                         }`}
                       >
                         <div>{localizeText(hall.name)}</div>

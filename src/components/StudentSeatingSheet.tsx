@@ -196,8 +196,8 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
       ? 1060
       : 1540
     : isLandscape
-    ? 748
-    : 1115;
+    ? 740
+    : 1110;
   const sheetPadX = isA3 ? (isLandscape ? 28 : 26) : isLandscape ? 22 : 20;
   const sheetPadY = isA3 ? (isLandscape ? 22 : 24) : isLandscape ? 16 : 20;
 
@@ -252,7 +252,7 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
       <style media="print">{`
         @page {
           size: ${isA3 ? 'A3' : 'A4'} ${isLandscape ? 'landscape' : 'portrait'};
-          margin: 4mm;
+          margin: 7mm;
         }
         .seating-sheet-auto {
           height: 97vh !important;

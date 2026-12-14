@@ -433,10 +433,38 @@ async function captureElementAsDataUrl(
   }
 }
 
+function padDataUrlWithMargin(dataUrl: string, padPx: number): Promise<string> {
+  if (padPx <= 0) return Promise.resolve(dataUrl);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth + padPx * 2;
+        canvas.height = img.naturalHeight + padPx * 2;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(dataUrl);
+          return;
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, padPx, padPx);
+        resolve(canvas.toDataURL('image/png', 1.0));
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
 export async function exportElementAsPng(
   element: HTMLElement,
   filename: string,
-  pixelRatio = 3
+  pixelRatio = 3,
+  outerMarginRatioPx = 27
 ) {
   syncUploadedFontsStyleTag();
   if (document.fonts && document.fonts.ready) {
@@ -448,7 +476,9 @@ export async function exportElementAsPng(
       ? Math.max(1.25, Math.floor((11000 / maxDim) * 10) / 10)
       : pixelRatio;
   const fontEmbedCSS = await getSafeFontEmbedCss(extractElementFontFamilies(element));
-  const dataUrl = await captureElementAsDataUrl(element, fontEmbedCSS, safeRatio);
+  const rawDataUrl = await captureElementAsDataUrl(element, fontEmbedCSS, safeRatio);
+  const padPx = Math.round(outerMarginRatioPx * safeRatio);
+  const dataUrl = await padDataUrlWithMargin(rawDataUrl, padPx);
   const link = document.createElement('a');
   link.download = filename;
   link.href = dataUrl;
@@ -476,7 +506,7 @@ export async function exportElementAsPdf(
   const format = options?.format ?? 'a4';
   const orientation = options?.orientation ?? 'landscape';
   const requestedRatio = options?.pixelRatio ?? (format === 'a3' ? 2.0 : 2.6);
-  const marginMm = options?.marginMm ?? 5;
+  const marginMm = options?.marginMm ?? 7;
 
   const sheetNodes = element.classList.contains('print-only-sheet')
     ? [element]

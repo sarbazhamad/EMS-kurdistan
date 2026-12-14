@@ -78,7 +78,7 @@ export const ExamScheduleSheet: React.FC<ExamScheduleSheetProps> = ({ state, she
   const { bodyFont: fontStack, headingFont } = resolveFontStacks(design.fontFamily, lang);
 
   const sheetWidth = state.orientation === 'landscape' ? 1080 : 780;
-  const sheetMinHeight = state.orientation === 'landscape' ? 762 : 1105;
+  const sheetMinHeight = state.orientation === 'landscape' ? 740 : 1105;
 
   const headerBackground = isMinimalHeader
     ? 'transparent'

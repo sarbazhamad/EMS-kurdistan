@@ -775,7 +775,7 @@ export const ExamScheduleBuilder: React.FC = () => {
       await exportElementAsPdf(sheetRef.current, pdfFilename, {
         format: 'a4',
         orientation: state.orientation,
-        marginMm: 6,
+        marginMm: 7,
       });
       showToast(t.examSchedule.toasts.pdfOk);
     } catch {
@@ -894,7 +894,7 @@ export const ExamScheduleBuilder: React.FC = () => {
     showToast(c.autoFitApplied);
   };
 
-  const printPageCss = `@media print { @page { size: A4 ${state.orientation}; margin: 6mm; } }`;
+  const printPageCss = `@media print { @page { size: A4 ${state.orientation}; margin: 7mm; } }`;
 
   return (
     <div dir={dir} className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 print:max-w-none print:p-0 print:m-0">

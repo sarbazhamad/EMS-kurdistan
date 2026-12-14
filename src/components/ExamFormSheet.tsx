@@ -405,7 +405,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
 
   const isPortrait = state.orientation === 'portrait';
   const sheetWidth = isPortrait ? 780 : 1080;
-  const sheetMinHeight = isPortrait ? 1098 : 752;
+  const sheetMinHeight = isPortrait ? 1110 : 740;
   const activeMeta = formMeta.find((m) => m.id === state.activeForm) ?? formMeta[0];
   const resolvedFormTitle =
     state.customTitles?.[state.activeForm]?.trim() || activeMeta.fullTitle;
