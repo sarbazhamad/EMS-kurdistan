@@ -25,6 +25,7 @@ import {
   Upload,
   UserPlus,
   Users,
+  Wand2,
   X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -698,7 +699,7 @@ interface StudentSeatingManagerProps {
 export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
   onOpenStudentMode,
 }) => {
-  const { lang, dir, formatNum } = useLanguage();
+  const { lang, dir, formatNum, t } = useLanguage();
   const { user, signInWithGoogle } = useAuth();
   const copy = COPY[lang];
 
@@ -2965,6 +2966,21 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
                 className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer whitespace-nowrap shrink-0"
               >
                 {copy.clearHallSeatsBtn}
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent('zend-open-module', {
+                      detail: { module: 'conflict-solver', solverTab: 'seating' },
+                    })
+                  )
+                }
+                className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-800 hover:bg-indigo-100 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Wand2 className="h-3.5 w-3.5 shrink-0" />
+                <span>{t.shell.nav.conflictSolver}</span>
               </button>
 
               <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer ms-auto">

@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Globe } from 'lucide-react';
 import { BackupScheduleManager } from './components/BackupScheduleManager';
+import { ConflictSolverWorkspace } from './components/ConflictSolverWorkspace';
 import { ExamFormsManager } from './components/ExamFormsManager';
 import { ExamScheduleBuilder } from './components/ExamScheduleBuilder';
 import { FirestoreErrorBoundary } from './components/FirestoreErrorBoundary';
@@ -36,7 +37,8 @@ type ActiveModule =
   | 'exam-forms'
   | 'student-seating'
   | 'student-lookup'
-  | 'backup-manager';
+  | 'backup-manager'
+  | 'conflict-solver';
 
 function isStudentUrlActive(): boolean {
   if (typeof window === 'undefined') return false;
@@ -60,6 +62,7 @@ function AppContent() {
   );
   const [showSplash, setShowSplash] = useState<boolean>(() => !isStudentUrlActive());
   const [activeModule, setActiveModule] = useState<ActiveModule>('proctoring');
+  const [solverInitialTab, setSolverInitialTab] = useState<'proctoring' | 'seating'>('proctoring');
   const [logoError, setLogoError] = useState(false);
 
   useEffect(() => {
@@ -68,11 +71,23 @@ function AppContent() {
       setIsStandaloneStudentMode(next);
       if (next) setShowSplash(false);
     };
+    const handleOpenModule = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ module?: ActiveModule; solverTab?: 'proctoring' | 'seating' }>
+      ).detail;
+      if (!detail?.module) return;
+      if (detail.solverTab) {
+        setSolverInitialTab(detail.solverTab);
+      }
+      setActiveModule(detail.module);
+    };
     window.addEventListener('popstate', syncFromUrl);
     window.addEventListener('hashchange', syncFromUrl);
+    window.addEventListener('zend-open-module', handleOpenModule);
     return () => {
       window.removeEventListener('popstate', syncFromUrl);
       window.removeEventListener('hashchange', syncFromUrl);
+      window.removeEventListener('zend-open-module', handleOpenModule);
     };
   }, []);
 
@@ -164,77 +179,96 @@ function AppContent() {
           </div>
 
           {/* Zone 2: Module Navigation Links (Desktop) */}
-          <nav className="hidden lg:flex items-center gap-1.5 xl:gap-2 text-xs xl:text-sm font-semibold">
+          <nav className="hidden lg:flex items-center gap-1 xl:gap-1.5 text-xs xl:text-sm font-semibold">
             <button
               type="button"
               onClick={() => setActiveModule('proctoring')}
-              className={`rounded-lg px-2.5 xl:px-3 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`rounded-lg px-2 xl:px-2.5 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 activeModule === 'proctoring'
                   ? 'bg-sky-400 text-slate-950 font-bold shadow-md ring-2 ring-sky-200/80'
                   : 'bg-white/10 text-slate-100 hover:bg-sky-500/25 hover:text-white'
               }`}
             >
-              {t.shell.nav.proctoring}
+              <span className="hidden 2xl:inline">{t.shell.nav.proctoring}</span>
+              <span className="2xl:hidden">{t.shell.nav.proctoringShort}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveModule('exam-schedule')}
-              className={`rounded-lg px-2.5 xl:px-3 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`rounded-lg px-2 xl:px-2.5 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 activeModule === 'exam-schedule'
                   ? 'bg-emerald-400 text-slate-950 font-bold shadow-md ring-2 ring-emerald-200/80'
                   : 'bg-white/10 text-slate-100 hover:bg-emerald-500/25 hover:text-white'
               }`}
             >
-              {t.shell.nav.examSchedule}
+              <span className="hidden 2xl:inline">{t.shell.nav.examSchedule}</span>
+              <span className="2xl:hidden">{t.shell.nav.examScheduleShort}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveModule('exam-forms')}
-              className={`rounded-lg px-2.5 xl:px-3 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`rounded-lg px-2 xl:px-2.5 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 activeModule === 'exam-forms'
                   ? 'bg-amber-400 text-slate-950 font-bold shadow-md ring-2 ring-amber-200/80'
                   : 'bg-white/10 text-slate-100 hover:bg-amber-500/25 hover:text-white'
               }`}
             >
-              {t.shell.nav.examForms}
+              <span className="hidden 2xl:inline">{t.shell.nav.examForms}</span>
+              <span className="2xl:hidden">{t.shell.nav.examFormsShort}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveModule('student-seating')}
-              className={`rounded-lg px-2.5 xl:px-3 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`rounded-lg px-2 xl:px-2.5 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 activeModule === 'student-seating'
                   ? 'bg-violet-400 text-slate-950 font-bold shadow-md ring-2 ring-violet-200/80'
                   : 'bg-white/10 text-slate-100 hover:bg-violet-500/25 hover:text-white'
               }`}
             >
-              {t.shell.nav.studentSeating}
+              <span className="hidden 2xl:inline">{t.shell.nav.studentSeating}</span>
+              <span className="2xl:hidden">{t.shell.nav.studentSeatingShort}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveModule('student-lookup')}
-              className={`rounded-lg px-2.5 xl:px-3 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`rounded-lg px-2 xl:px-2.5 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 activeModule === 'student-lookup'
                   ? 'bg-teal-400 text-slate-950 font-bold shadow-md ring-2 ring-teal-200/80'
                   : 'bg-white/10 text-slate-100 hover:bg-teal-500/25 hover:text-white'
               }`}
             >
-              {t.shell.nav.studentLookup}
+              <span className="hidden 2xl:inline">{t.shell.nav.studentLookup}</span>
+              <span className="2xl:hidden">{t.shell.nav.studentLookupShort}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveModule('backup-manager')}
-              className={`rounded-lg px-2.5 xl:px-3 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`rounded-lg px-2 xl:px-2.5 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 activeModule === 'backup-manager'
                   ? 'bg-rose-400 text-slate-950 font-bold shadow-md ring-2 ring-rose-200/80'
                   : 'bg-white/10 text-slate-100 hover:bg-rose-500/25 hover:text-white'
               }`}
             >
-              {t.shell.nav.backupManager}
+              <span className="hidden 2xl:inline">{t.shell.nav.backupManager}</span>
+              <span className="2xl:hidden">{t.shell.nav.backupManagerShort}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveModule('conflict-solver')}
+              className={`rounded-lg px-2 xl:px-2.5 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                activeModule === 'conflict-solver'
+                  ? 'bg-indigo-300 text-slate-950 font-bold shadow-md ring-2 ring-indigo-100/80'
+                  : 'bg-white/10 text-slate-100 hover:bg-indigo-500/25 hover:text-white'
+              }`}
+            >
+              <span className="hidden 2xl:inline">{t.shell.nav.conflictSolver}</span>
+              <span className="2xl:hidden">{t.shell.nav.conflictSolverShort}</span>
             </button>
           </nav>
 
@@ -264,7 +298,7 @@ function AppContent() {
         </div>
 
         {/* Compact / Mobile Module Switcher Bar */}
-        <div className="grid grid-cols-2 sm:grid-cols-6 lg:hidden border-t border-slate-700/60 bg-slate-900/60 px-3 py-1.5 gap-1.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:hidden border-t border-slate-700/60 bg-slate-900/60 px-3 py-1.5 gap-1.5">
           <button
             type="button"
             onClick={() => setActiveModule('proctoring')}
@@ -331,6 +365,17 @@ function AppContent() {
           >
             {t.shell.nav.backupManagerShort}
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveModule('conflict-solver')}
+            className={`rounded-md py-1.5 px-2 text-xs font-bold transition-colors truncate cursor-pointer ${
+              activeModule === 'conflict-solver'
+                ? 'bg-indigo-300 text-slate-950 shadow-xs'
+                : 'bg-white/10 text-slate-100 hover:bg-white/20'
+            }`}
+          >
+            {t.shell.nav.conflictSolverShort}
+          </button>
         </div>
       </header>
 
@@ -346,8 +391,10 @@ function AppContent() {
           <StudentSeatingManager onOpenStudentMode={openStandaloneStudentMode} />
         ) : activeModule === 'student-lookup' ? (
           <StudentHallLookup />
-        ) : (
+        ) : activeModule === 'backup-manager' ? (
           <BackupScheduleManager />
+        ) : (
+          <ConflictSolverWorkspace initialTab={solverInitialTab} />
         )}
       </main>
 

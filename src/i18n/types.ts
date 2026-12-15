@@ -57,12 +57,14 @@ export interface TranslationDictionary {
       studentSeating: string;
       studentLookup: string;
       backupManager: string;
+      conflictSolver: string;
       proctoringShort: string;
       examScheduleShort: string;
       examFormsShort: string;
       studentSeatingShort: string;
       studentLookupShort: string;
       backupManagerShort: string;
+      conflictSolverShort: string;
     };
     footer: {
       schoolName: string;

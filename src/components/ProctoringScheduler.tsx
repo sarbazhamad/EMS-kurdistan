@@ -24,6 +24,7 @@ import {
   Upload,
   UserPlus,
   Users,
+  Wand2,
   X,
   ZoomIn,
 } from 'lucide-react';
@@ -560,8 +561,9 @@ export const ProctoringScheduler: React.FC = () => {
   const effectiveFontSizePx = hasCustomFontSize
     ? Math.max(6, Math.min(28, state.fontSize as number))
     : autoFontSizePx;
+  // Keep header & footer compact so increasing table text size gives maximum room to the table
   const headerFooterScale = hasCustomFontSize
-    ? Math.max(0.7, Math.min(1.85, effectiveFontSizePx / Math.max(8, autoFontSizePx)))
+    ? Math.max(0.85, Math.min(1.08, effectiveFontSizePx / Math.max(10, autoFontSizePx)))
     : 1;
 
   const autoRowPaddingPx =
@@ -607,11 +609,11 @@ export const ProctoringScheduler: React.FC = () => {
     state.proctorsPerHall * (estLinesPerProctor * effectiveFontSizePx * 1.32 + 4) +
     effectiveRowPaddingPx * 2 +
     4;
-  const estTotalHeight = 165 + daysToRender.length * estRowHeight;
+  const estTotalHeight = 155 + daysToRender.length * estRowHeight;
   const heightZoom = targetHeightPx / estTotalHeight;
   const widthZoom = targetWidthPx / baseExportWidthPx;
   const autoPrintZoom = Math.max(
-    0.35,
+    0.25,
     Math.min(1, Number(Math.min(heightZoom, widthZoom).toFixed(3)))
   );
   const hasCustomScale =
@@ -621,12 +623,11 @@ export const ProctoringScheduler: React.FC = () => {
     : 100;
   const screenZoom = hasCustomScale ? effectiveScalePct / 100 : 1;
   const printZoom = hasCustomScale
-    ? Math.max(0.35, Math.min(1.4, Number((effectiveScalePct / 100).toFixed(3))))
+    ? Math.max(0.25, Math.min(autoPrintZoom, Number((effectiveScalePct / 100).toFixed(3))))
     : autoPrintZoom;
   const exportWidthPx = hasCustomScale
     ? Math.round(baseExportWidthPx / Math.max(0.65, Math.min(1.4, effectiveScalePct / 100)))
     : baseExportWidthPx;
-  const needsMultiPageBreak = estTotalHeight * printZoom > targetHeightPx * 1.03;
 
   const fitProctoringSheet = useCallback(
     (enable: boolean, forPrint = false) => {
@@ -636,11 +637,24 @@ export const ProctoringScheduler: React.FC = () => {
       const rows = table
         ? Array.from(table.tBodies).flatMap((tb) => Array.from(tb.rows))
         : [];
+      const allCells = table
+        ? Array.from(table.querySelectorAll<HTMLTableCellElement>('th, td'))
+        : [];
+
       rows.forEach((tr) => {
         tr.style.height = '';
       });
+      allCells.forEach((cell) => {
+        cell.style.padding = `${effectiveRowPaddingPx}px ${effectiveCellPadXPx}px`;
+      });
+      if (table) {
+        table.style.lineHeight = '';
+        table.style.fontSize = `${effectiveFontSizePx}px`;
+      }
+      sheet.style.zoom = '';
+      sheet.style.width = !forPrint && enable ? `${exportWidthPx}px` : '';
 
-      if (!enable || needsMultiPageBreak || rows.length === 0) {
+      if (!enable || rows.length === 0) {
         if (forPrint) sheet.classList.remove('export-capture-mode');
         sheet.style.minHeight = '';
         sheet.style.display = '';
@@ -657,7 +671,47 @@ export const ProctoringScheduler: React.FC = () => {
       sheet.style.justifyContent = 'space-between';
       sheet.style.minHeight = `${targetHeightPx}px`;
 
-      const curH = sheet.scrollHeight;
+      let curH = sheet.scrollHeight;
+
+      // Step 1: If large table text pushes past 1 page height, compact cell padding & line-height first
+      if (curH > targetHeightPx && table) {
+        table.style.lineHeight = '1.12';
+        allCells.forEach((cell) => {
+          cell.style.padding = '2px 3px';
+        });
+        curH = sheet.scrollHeight;
+      }
+
+      // Step 2: If still taller/wider than 1 page, fit cleanly onto 1 single page without page 2 overflow
+      const curW = sheet.scrollWidth;
+      if (curH > targetHeightPx || curW > targetWidthPx) {
+        if (forPrint) {
+          const exactZoom = Math.max(
+            0.22,
+            Math.min(
+              1,
+              (targetHeightPx / Math.max(curH, 1)) * 0.985,
+              (targetWidthPx / Math.max(curW, 1)) * 0.985
+            )
+          );
+          sheet.style.zoom = String(Number(exactZoom.toFixed(3)));
+          sheet.style.minHeight = `${Math.round(targetHeightPx / exactZoom)}px`;
+        } else {
+          // For PNG/PDF: adjust font down step-by-step only if needed so 1 page fits tightly with zero page 2
+          let trialFont = effectiveFontSizePx;
+          while (sheet.scrollHeight > targetHeightPx && trialFont > 6.5) {
+            trialFont = Math.max(6.5, Number((trialFont - 0.5).toFixed(1)));
+            table!.style.fontSize = `${trialFont}px`;
+            table!.querySelectorAll<HTMLElement>('.export-show-block').forEach((el) => {
+              el.style.fontSize = `${trialFont}px`;
+            });
+          }
+          curH = sheet.scrollHeight;
+        }
+      }
+
+      // Step 3: Fill remaining vertical slack evenly so 1 page looks balanced edge-to-edge
+      curH = sheet.scrollHeight;
       const slack = Math.floor(targetHeightPx - curH);
       if (slack > 4) {
         const baseHeights = rows.map((tr) => tr.offsetHeight);
@@ -680,7 +734,14 @@ export const ProctoringScheduler: React.FC = () => {
         }
       }
     },
-    [needsMultiPageBreak, targetHeightPx]
+    [
+      effectiveCellPadXPx,
+      effectiveFontSizePx,
+      effectiveRowPaddingPx,
+      exportWidthPx,
+      targetHeightPx,
+      targetWidthPx,
+    ]
   );
 
   useEffect(() => {
@@ -787,14 +848,14 @@ export const ProctoringScheduler: React.FC = () => {
     t.name.toLowerCase().includes(teacherSearch.trim().toLowerCase())
   );
 
-  // Build dynamic A4 / A3 single-page print orientation CSS
+  // Build dynamic A4 / A3 strict single-page print orientation CSS
   const printPageStyle = `
     @media print {
       @page { size: ${paperSize} ${state.orientation}; margin: 7mm; }
       .proctoring-sheet-root {
         width: ${printZoom < 0.99 ? `${Math.round(targetWidthPx / printZoom)}px` : '100%'} !important;
         max-width: none !important;
-        min-height: ${needsMultiPageBreak ? '0' : '98vh'} !important;
+        min-height: 98vh !important;
         display: flex !important;
         flex-direction: column !important;
         justify-content: space-between !important;
@@ -802,7 +863,8 @@ export const ProctoringScheduler: React.FC = () => {
         padding: 8px 10px !important;
         overflow: visible !important;
         zoom: ${printZoom};
-        ${needsMultiPageBreak ? 'break-inside: auto !important; page-break-inside: auto !important;' : ''}
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
       }
       .proctoring-table-wrap {
         flex: 1 0 auto !important;
@@ -812,7 +874,7 @@ export const ProctoringScheduler: React.FC = () => {
       .proctoring-print-table {
         table-layout: fixed !important;
         font-size: ${effectiveFontSizePx}px !important;
-        height: ${needsMultiPageBreak ? 'auto' : '100%'} !important;
+        height: 100% !important;
       }
       .proctoring-print-table tr {
         break-inside: avoid;
@@ -1096,6 +1158,15 @@ export const ProctoringScheduler: React.FC = () => {
               <div className="flex flex-wrap items-center gap-3">
                 <FontSizeControl
                   variant="compact"
+                  label={
+                    lang === 'ckb'
+                      ? 'قەبارەی نووسینی خشتە:'
+                      : lang === 'badini'
+                      ? 'قەبارێ نڤیسینا خشتەیی:'
+                      : lang === 'ar'
+                      ? 'حجم نص الجدول:'
+                      : 'Table Text Size:'
+                  }
                   min={6}
                   max={28}
                   step={0.5}
@@ -1244,9 +1315,25 @@ export const ProctoringScheduler: React.FC = () => {
               analysis.conflicts.length > 0 ||
               analysis.unfilledSlots > 0) && (
             <div className="no-print space-y-2 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
-              <div className="flex items-center gap-2 font-bold">
-                <AlertTriangle className="h-5 w-5 shrink-0 text-rose-600" />
-                <span>{t.proctoring.conflictsTitle}:</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-bold">
+                  <AlertTriangle className="h-5 w-5 shrink-0 text-rose-600" />
+                  <span>{t.proctoring.conflictsTitle}:</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    window.dispatchEvent(
+                      new CustomEvent('zend-open-module', {
+                        detail: { module: 'conflict-solver', solverTab: 'proctoring' },
+                      })
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-indigo-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Wand2 className="h-3.5 w-3.5 shrink-0" />
+                  <span>{t.shell.nav.conflictSolver}</span>
+                </button>
               </div>
               <ul className="list-disc list-inside space-y-1 text-xs sm:text-sm text-rose-800">
                 {generationWarnings.map((w, i) => (
@@ -1411,7 +1498,7 @@ export const ProctoringScheduler: React.FC = () => {
                     ? {
                         tableLayout: 'fixed',
                         fontSize: `${effectiveFontSizePx}px`,
-                        height: needsMultiPageBreak ? 'auto' : '100%',
+                        height: '100%',
                       }
                     : {
                         tableLayout: 'fixed',
@@ -1565,7 +1652,7 @@ export const ProctoringScheduler: React.FC = () => {
                                               )
                                             }
                                             title={slotConflicts?.join(' | ') ?? ''}
-                                            style={{ fontSize: `${effectiveFontSizePx}px` }}
+                                            style={{ fontSize: `${effectiveFontSizePx}px`, lineHeight: 1.25 }}
                                             className="w-full bg-transparent font-medium focus:outline-none cursor-pointer truncate"
                                           >
                                             <option value="">
