@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
   getExamFormMeta,
@@ -8,6 +8,7 @@ import {
   normalizeDateKey,
   resolveProctorsForDayAndSector,
   resolveProctorsForSectorAndDate,
+  resolveSelectedSectionPages,
 } from '../data/examFormsData';
 import { AppLanguage } from '../i18n/types';
 import {
@@ -96,6 +97,7 @@ const AutoFitSingleA4Page: React.FC<AutoFitSingleA4PageProps> = ({
   const innerRef = useRef<HTMLDivElement | null>(null);
   const isFittingRef = useRef(false);
   const lastBoxWidthRef = useRef(0);
+  const rafFitRef = useRef<number | null>(null);
 
   const setOuterRef = useCallback(
     (node: HTMLDivElement | null) => {
@@ -241,8 +243,8 @@ const AutoFitSingleA4Page: React.FC<AutoFitSingleA4PageProps> = ({
         hi = s0;
       }
 
-      for (let iter = 0; iter < 5; iter++) {
-        if (hi - lo < 0.015) break;
+      for (let iter = 0; iter < 4; iter++) {
+        if (hi - lo < 0.02) break;
         const mid = (lo + hi) / 2;
         const hMid = measureAtScale(mid);
         if (hMid * mid <= targetH) {
@@ -277,9 +279,25 @@ const AutoFitSingleA4Page: React.FC<AutoFitSingleA4PageProps> = ({
     }
   }, [sheetWidth, sheetMinHeight]);
 
-  useLayoutEffect(() => {
-    fitPage();
-  }, [fitPage, children]);
+  const scheduleFit = useCallback(() => {
+    if (rafFitRef.current !== null) {
+      cancelAnimationFrame(rafFitRef.current);
+    }
+    rafFitRef.current = requestAnimationFrame(() => {
+      rafFitRef.current = null;
+      fitPage();
+    });
+  }, [fitPage]);
+
+  useEffect(() => {
+    scheduleFit();
+    return () => {
+      if (rafFitRef.current !== null) {
+        cancelAnimationFrame(rafFitRef.current);
+        rafFitRef.current = null;
+      }
+    };
+  }, [scheduleFit, children]);
 
   useEffect(() => {
     const boxEl = boxRef.current;
@@ -292,22 +310,30 @@ const AutoFitSingleA4Page: React.FC<AutoFitSingleA4PageProps> = ({
         const nextW = boxEl.clientWidth;
         if (nextW <= 0 || Math.abs(nextW - lastBoxWidthRef.current) < 1) return;
         lastBoxWidthRef.current = nextW;
-        fitPage();
+        scheduleFit();
       });
       ro.observe(boxEl);
     }
-    if (typeof document !== 'undefined' && document.fonts?.ready) {
+    if (
+      typeof document !== 'undefined' &&
+      document.fonts?.status !== 'loaded' &&
+      document.fonts?.ready
+    ) {
       document.fonts.ready.then(() => {
-        if (!cancelled) fitPage();
+        if (!cancelled) scheduleFit();
       });
     }
     window.addEventListener('beforeprint', fitPage);
     return () => {
       cancelled = true;
       if (ro) ro.disconnect();
+      if (rafFitRef.current !== null) {
+        cancelAnimationFrame(rafFitRef.current);
+        rafFitRef.current = null;
+      }
       window.removeEventListener('beforeprint', fitPage);
     };
-  }, [fitPage]);
+  }, [fitPage, scheduleFit]);
 
   return (
     <div
@@ -373,8 +399,25 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
   const formMeta = getExamFormMeta(lang);
   const examSchedule = useMemo(
     () => loadSavedExamScheduleForForms(lang),
-    [lang, proctoring, state.activeForm, state.absences.pages, state.dailyHandover.pages]
+    [lang, proctoring, state.activeForm]
   );
+
+  const sectorDateProctorCache = new Map<string, string>();
+  const getCachedSectorDateProctor = (dateStr: string, hallStr: string): string => {
+    if (!proctoring || !hallStr || !dateStr) return '';
+    const cacheKey = `${dateStr}::${hallStr}`;
+    const hit = sectorDateProctorCache.get(cacheKey);
+    if (hit !== undefined) return hit;
+    const val = resolveProctorsForSectorAndDate(
+      proctoring,
+      dateStr,
+      hallStr,
+      ' / ',
+      examSchedule
+    );
+    sectorDateProctorCache.set(cacheKey, val);
+    return val;
+  };
 
   const { bodyFont: fontStack, headingFont } = resolveFontStacks(state.fontFamily, lang);
 
@@ -495,7 +538,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
           display: 'flex',
           alignItems: 'center',
           gap: '10px',
-          fontSize: `${Math.max(compact ? 9.5 : 10.5, state.fontSize - (compact ? 1 : 0.5))}px`,
+          fontSize: `${Math.max(7.5, state.fontSize - (compact ? 1 : 0.5))}px`,
           lineHeight: compact ? 1.45 : 1.75,
         }}
       >
@@ -541,7 +584,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
           style={{
             position: 'relative',
             zIndex: 2,
-            fontSize: `${Math.max(compact ? 9 : 10, state.fontSize - (compact ? 1.5 : 1))}px`,
+            fontSize: `${Math.max(7.5, state.fontSize - (compact ? 1.5 : 1))}px`,
             marginTop: '1px',
             opacity: 0.9,
           }}
@@ -559,7 +602,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
           justifyContent: 'flex-end',
           gap: '10px',
           textAlign: isRtl ? 'left' : 'right',
-          fontSize: `${Math.max(compact ? 9.5 : 10.5, state.fontSize - (compact ? 1 : 0.5))}px`,
+          fontSize: `${Math.max(7.5, state.fontSize - (compact ? 1 : 0.5))}px`,
           lineHeight: compact ? 1.45 : 1.75,
         }}
       >
@@ -586,13 +629,19 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
         gap: compact ? '12px' : '18px',
         paddingTop: compact ? '8px' : '14px',
         borderTop: `1.5px solid ${palette.border}`,
-        fontSize: `${compact ? Math.max(10.5, state.fontSize - 1) : state.fontSize}px`,
+        fontSize: `${compact ? Math.max(7.5, state.fontSize - 1) : state.fontSize}px`,
       }}
     >
       {leftLabel && (
         <div style={{ textAlign: 'center' }}>
           <div style={{ fontWeight: 700, color: palette.primary }}>{leftLabel}</div>
-          <div style={{ marginTop: compact ? '14px' : '28px', color: '#64748b', fontSize: compact ? '10px' : '11px' }}>
+          <div
+            style={{
+              marginTop: compact ? '14px' : '28px',
+              color: '#64748b',
+              fontSize: `${Math.max(7.5, state.fontSize - (compact ? 2 : 1))}px`,
+            }}
+          >
             {extra.nameAndSign}: ....................................
           </div>
         </div>
@@ -601,7 +650,13 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
         <div style={{ fontWeight: 700, color: palette.primary }}>
           {localizeText(state.header.committeeChairName)}
         </div>
-        <div style={{ marginTop: compact ? '14px' : '28px', color: '#64748b', fontSize: compact ? '10px' : '11px' }}>
+        <div
+          style={{
+            marginTop: compact ? '14px' : '28px',
+            color: '#64748b',
+            fontSize: `${Math.max(7.5, state.fontSize - (compact ? 2 : 1))}px`,
+          }}
+        >
           {t.examForms.sheet.signatureLine} ....................................
         </div>
       </div>
@@ -612,7 +667,13 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
         <div style={{ marginTop: compact ? '2px' : '4px', fontWeight: 700 }}>
           {localizeText(state.header.principalName)}
         </div>
-        <div style={{ marginTop: compact ? '6px' : '14px', color: '#64748b', fontSize: compact ? '10px' : '11px' }}>
+        <div
+          style={{
+            marginTop: compact ? '6px' : '14px',
+            color: '#64748b',
+            fontSize: `${Math.max(7.5, state.fontSize - (compact ? 2 : 1))}px`,
+          }}
+        >
           {extra.signAndStamp}: ....................................
         </div>
       </div>
@@ -627,7 +688,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
           border: `1px solid ${palette.border}`,
           borderRadius: '6px',
           padding: compact ? '4px 10px' : '8px 12px',
-          fontSize: `${Math.max(9.5, state.fontSize - (compact ? 1.5 : 0.5))}px`,
+          fontSize: `${Math.max(7.5, state.fontSize - (compact ? 1.5 : 0.5))}px`,
           color: '#334155',
         }}
       >
@@ -1157,13 +1218,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
                           const effectiveHall = rawHall || gr.sectorOrHall.trim() || hallName;
                           const liveProc =
                             proctoring && effectiveHall && gr.examDate.trim()
-                              ? resolveProctorsForSectorAndDate(
-                                  proctoring,
-                                  gr.examDate,
-                                  effectiveHall,
-                                  ' / ',
-                                  examSchedule
-                                )
+                              ? getCachedSectorDateProctor(gr.examDate, effectiveHall)
                               : '';
                           const rawProc = liveProc || gr.sectorProctor.trim();
                           return rawProc
@@ -1554,13 +1609,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
               const effectiveHall = rawHall || row.sectorOrHall.trim() || hallName;
               const liveProc =
                 proctoring && effectiveHall && row.examDate.trim()
-                  ? resolveProctorsForSectorAndDate(
-                      proctoring,
-                      row.examDate,
-                      effectiveHall,
-                      ' / ',
-                      examSchedule
-                    )
+                  ? getCachedSectorDateProctor(row.examDate, effectiveHall)
                   : '';
               const rawProc = liveProc || row.sectorProctor.trim();
 
@@ -1730,40 +1779,29 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
     );
   };
 
-  /* Form د renders one dedicated A4 page per hall/sector, or all halls combined on one A4 page */
+  /* Form د renders dedicated A4 pages for selected hall(s)/sector(s), or combines selected halls on one A4 page */
   if (state.activeForm === 'absences') {
-    const pages = state.absences.pages ?? [];
-    if (state.absences.combineAllHallsOnOnePage && pages.length > 0) {
+    const selectedPages = resolveSelectedSectionPages(state.absences);
+    if (state.absences.combineAllHallsOnOnePage && selectedPages.length > 0) {
       return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-          {renderCombinedAbsencesSinglePage(pages)}
+          {renderCombinedAbsencesSinglePage(selectedPages)}
         </div>
       );
     }
 
-    const pagesToRender = state.absences.printAllPages
-      ? pages
-      : [
-          pages.find((p) => p.id === state.absences.activePageId) ?? pages[0],
-        ].filter(Boolean);
-
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-        {pagesToRender.map((page, idx) =>
-          renderAbsencePage(page, idx, pagesToRender.length)
+        {selectedPages.map((page, idx) =>
+          renderAbsencePage(page, idx, selectedPages.length)
         )}
       </div>
     );
   }
 
-  /* Form هـ can render either active day page or all day pages */
+  /* Form هـ can render active day page, custom selected day pages, or all day pages */
   if (state.activeForm === 'daily-handover') {
-    const pagesToRender = state.dailyHandover.printAllPages
-      ? state.dailyHandover.pages
-      : [
-          state.dailyHandover.pages.find((p) => p.id === state.dailyHandover.activePageId) ??
-            state.dailyHandover.pages[0],
-        ].filter(Boolean);
+    const pagesToRender = resolveSelectedSectionPages(state.dailyHandover);
 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
@@ -2306,7 +2344,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
 
     const fontReduction =
       compactBudget <= 23 ? 2 : compactBudget <= 28 ? 1.5 : compactBudget <= 36 ? 0.5 : 0;
-    const tableFontSize = Math.max(9, options.baseFontSize - fontReduction);
+    const tableFontSize = Math.max(7.5, options.baseFontSize - fontReduction);
 
     return {
       compactChrome: true,
@@ -2496,7 +2534,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
                         fontWeight: 700,
                         color: palette.primary,
                         marginBottom: layout.compactChrome ? '6px' : '10px',
-                        fontSize: `${layout.compactChrome ? Math.max(10.5, state.fontSize - 1) : state.fontSize}px`,
+                        fontSize: `${layout.compactChrome ? Math.max(7.5, state.fontSize - 1) : state.fontSize}px`,
                       }}
                     >
                       {t.examForms.sheet.committeeMembersTitle}
@@ -2522,7 +2560,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
                           style={{
                             fontWeight: 700,
                             color: palette.primary,
-                            fontSize: layout.compactChrome ? '11px' : '12px',
+                            fontSize: `${Math.max(7.5, state.fontSize - (layout.compactChrome ? 1 : 0))}px`,
                           }}
                         >
                           {localizeText(state.audit.chairName)}
@@ -2530,7 +2568,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
                         <div
                           style={{
                             marginTop: layout.compactChrome ? '14px' : '28px',
-                            fontSize: layout.compactChrome ? '10px' : '11px',
+                            fontSize: `${Math.max(7, state.fontSize - (layout.compactChrome ? 2 : 1))}px`,
                             color: '#475569',
                           }}
                         >
@@ -2552,7 +2590,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
                             style={{
                               fontWeight: 700,
                               color: palette.primary,
-                              fontSize: layout.compactChrome ? '11px' : '12px',
+                              fontSize: `${Math.max(7.5, state.fontSize - (layout.compactChrome ? 1 : 0))}px`,
                             }}
                           >
                             {localizeText(member)}
@@ -2560,7 +2598,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
                           <div
                             style={{
                               marginTop: layout.compactChrome ? '14px' : '28px',
-                              fontSize: layout.compactChrome ? '10px' : '11px',
+                              fontSize: `${Math.max(7, state.fontSize - (layout.compactChrome ? 2 : 1))}px`,
                               color: '#64748b',
                             }}
                           >
@@ -2631,7 +2669,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
             hasNote: Boolean(state.bookletProctor.note),
             footerHeight: bpFooterHeight,
             theadHeight: bpTheadHeight,
-            baseFontSize: Math.max(10, state.fontSize - 0.5),
+            baseFontSize: Math.max(7.5, state.fontSize - 0.5),
           });
           const pageBadge =
             pages.length > 1
@@ -2660,7 +2698,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
                     width: '100%',
                     borderCollapse: 'collapse',
                     tableLayout: 'fixed',
-                    fontSize: `${Math.max(8.5, layout.tableFontSize - (isPortrait ? 1 : 0))}px`,
+                    fontSize: `${Math.max(7, layout.tableFontSize - (isPortrait ? 1 : 0))}px`,
                   }}
                 >
                     <thead style={{ display: 'table-header-group' }}>
@@ -2840,7 +2878,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
             hasNote: Boolean(state.bookletTeacher.note),
             footerHeight: btFooterHeight,
             theadHeight: btTheadHeight,
-            baseFontSize: Math.max(10, state.fontSize - 0.5),
+            baseFontSize: Math.max(7.5, state.fontSize - 0.5),
           });
           const pageBadge =
             pages.length > 1
@@ -2869,7 +2907,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
                     width: '100%',
                     borderCollapse: 'collapse',
                     tableLayout: 'fixed',
-                    fontSize: `${Math.max(8.5, layout.tableFontSize - (isPortrait ? 1 : 0))}px`,
+                    fontSize: `${Math.max(7, layout.tableFontSize - (isPortrait ? 1 : 0))}px`,
                   }}
                 >
                     <thead style={{ display: 'table-header-group' }}>

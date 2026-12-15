@@ -51,6 +51,9 @@ export interface ProctoringState {
   paperSize?: 'A4' | 'A3';
   noRepeatInSameHall?: boolean;
   fontFamily?: SheetFontFamily;
+  fontSize?: number;
+  rowPadding?: number;
+  sheetScale?: number;
   logo?: ExamLogoConfig;
 }
 

@@ -1,10 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
   AlertTriangle,
   BookMarked,
   BookOpenCheck,
   CalendarDays,
+  Check,
   CheckCircle2,
   CheckSquare,
   ClipboardCheck,
@@ -50,8 +51,10 @@ import {
   normalizeExamFormsState,
   parseGradeInputList,
   resolveDateForSubjectAndGrade,
+  resolveExamFormPageScopeMode,
   resolveProctorsForDayAndSector,
   resolveProctorsForSectorAndDate,
+  resolveSelectedSectionPages,
   resolveSubjectForDateAndGrade,
   syncHallGradesToProctoringStorage,
   toggleGradeInString,
@@ -86,6 +89,7 @@ import {
 } from '../utils/exportHelpers';
 import { ExamFormSheet } from './ExamFormSheet';
 import { FontPickerControl } from './FontPickerControl';
+import { FontSizeControl } from './FontSizeControl';
 import { LogoSizeControl } from './AnchoredLogo';
 
 const STORAGE_KEY = 'zend_exam_forms_v2';
@@ -168,6 +172,10 @@ interface FormsUiCopy {
   addHallPageBtn: string;
   hallPagesCountLabel: (n: string) => string;
   printAllPagesToggle: string;
+  scopeSinglePage: string;
+  scopeSelectedPages: string;
+  scopeAllPages: string;
+  selectPagesHint: string;
   combineAllHallsToggle: string;
   activePageSettings: (name: string) => string;
   mainPageBadge: string;
@@ -343,6 +351,10 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
     addHallPageBtn: 'لاپەڕەی هۆڵ',
     hallPagesCountLabel: (n) => `لاپەڕەکانی هۆڵ / کەرتەکان (${n} لاپەڕە):`,
     printAllPagesToggle: 'پیشاندان و چاپکردنی هەموو لاپەڕەکان پێکەوە',
+    scopeSinglePage: 'تەنها ئەم لاپەڕەیە',
+    scopeSelectedPages: 'چەند لاپەڕەیەک',
+    scopeAllPages: 'هەموو لاپەڕەکان',
+    selectPagesHint: 'ئەو هۆڵ / ڕۆژانە دیاری بکە کە دەتەوێت چاپ یان هەناردە بکرێن:',
     combineAllHallsToggle: 'کۆکردنەوەی هەموو کەرت و هۆڵەکان لە یەک لاپەڕەدا',
     activePageSettings: (name) => `ڕێکخستنی لاپەڕەی چالاک (${name})`,
     mainPageBadge: 'لاپەڕەی سەرەکی',
@@ -516,6 +528,10 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
     addHallPageBtn: 'لاپەڕێ هۆلێ',
     hallPagesCountLabel: (n) => `لاپەڕێن هۆل / کەرتان (${n} لاپەڕە):`,
     printAllPagesToggle: 'نیشاندان و چاپکرنا هەمی لاپەڕان پێکڤە',
+    scopeSinglePage: 'تنێ ئەڤ لاپەڕە',
+    scopeSelectedPages: 'چەند لاپەڕەک',
+    scopeAllPages: 'هەمی لاپەڕە',
+    selectPagesHint: 'وان هۆل / رۆژان دەستنیشان بکە یێن تو دخوازیت چاپ یان هاوردە بکەی:',
     combineAllHallsToggle: 'کۆمکرنا هەمی کەرت و هۆلان د ئێک لاپەڕی دا',
     activePageSettings: (name) => `رێکخستنا لاپەڕێ چالاک (${name})`,
     mainPageBadge: 'لاپەڕێ سەرەکی',
@@ -689,6 +705,10 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
     addHallPageBtn: 'صفحة قاعة',
     hallPagesCountLabel: (n) => `صفحات القاعات / القطاعات (${n} صفحة):`,
     printAllPagesToggle: 'عرض وطباعة جميع الصفحات معاً',
+    scopeSinglePage: 'هذه الصفحة فقط',
+    scopeSelectedPages: 'صفحات محددة',
+    scopeAllPages: 'كل الصفحات',
+    selectPagesHint: 'اختر القاعات / الأيام المطلوبة للطباعة أو التصدير:',
     combineAllHallsToggle: 'جمع جميع القطاعات والقاعات في صفحة واحدة',
     activePageSettings: (name) => `إعدادات الصفحة النشطة (${name})`,
     mainPageBadge: 'الصفحة الرئيسية',
@@ -862,6 +882,10 @@ const FORMS_UI_COPY: Record<AppLanguage, FormsUiCopy> = {
     addHallPageBtn: 'Hall Page',
     hallPagesCountLabel: (n) => `Hall / Sector Pages (${n} pages):`,
     printAllPagesToggle: 'Preview & print all pages together',
+    scopeSinglePage: 'Active Page',
+    scopeSelectedPages: 'Select Pages',
+    scopeAllPages: 'All Pages',
+    selectPagesHint: 'Select pages to include in print & export:',
     combineAllHallsToggle: 'Combine all sectors & halls on one page',
     activePageSettings: (name) => `Active Page Settings (${name})`,
     mainPageBadge: 'Master Template',
@@ -1021,7 +1045,9 @@ export const ExamFormsManager: React.FC = () => {
   const jsonImportRef = useRef<HTMLInputElement | null>(null);
   const logoUploadRef = useRef<HTMLInputElement | null>(null);
   const coverLogoUploadRef = useRef<HTMLInputElement | null>(null);
+  const lastExternalSyncSigRef = useRef<string>('');
 
+  const deferredSheetState = useDeferredValue(state);
   const baseSheetWidth = state.orientation === 'landscape' ? 1080 : 780;
   const activePreviewScale = isExportingPdf || isExportingPng ? 1 : previewScale;
 
@@ -1076,7 +1102,7 @@ export const ExamFormsManager: React.FC = () => {
       if (rafId !== null) cancelAnimationFrame(rafId);
       ro.disconnect();
     };
-  }, [state.activeForm, state.orientation, state.absences.pages, state.dailyHandover.pages, state.absences.printAllPages, state.absences.combineAllHallsOnOnePage, state.dailyHandover.printAllPages, state.audit.rows.length, state.bookletProctor.rows.length, state.bookletTeacher.rows.length, state.questions.rows.length]);
+  }, [state.activeForm, mobileView, baseSheetWidth]);
 
   const latestStateRef = useRef(state);
   latestStateRef.current = state;
@@ -1332,6 +1358,18 @@ export const ExamFormsManager: React.FC = () => {
 
   useEffect(() => {
     const refresh = () => {
+      let procRaw = '';
+      let examRaw = '';
+      try {
+        procRaw = localStorage.getItem('zend_proctoring_scheduler_v2') ?? '';
+        examRaw = localStorage.getItem('zend_exam_schedule_builder_v1') ?? '';
+      } catch {
+        // Ignore storage read error
+      }
+      const sig = `${lang}::${procRaw}::${examRaw}`;
+      if (sig === lastExternalSyncSigRef.current) return;
+      lastExternalSyncSigRef.current = sig;
+
       const proc = loadSavedProctoringForForms(lang);
       const exam = loadSavedExamScheduleForForms(lang);
       setProctoringSource(proc);
@@ -1341,11 +1379,15 @@ export const ExamFormsManager: React.FC = () => {
       applyLiveProctorsToAbsencePages(proc, exam);
     };
     refresh();
-    window.addEventListener('focus', refresh);
-    window.addEventListener('storage', refresh);
+    const forceRefresh = () => {
+      lastExternalSyncSigRef.current = '';
+      refresh();
+    };
+    window.addEventListener('focus', forceRefresh);
+    window.addEventListener('storage', forceRefresh);
     return () => {
-      window.removeEventListener('focus', refresh);
-      window.removeEventListener('storage', refresh);
+      window.removeEventListener('focus', forceRefresh);
+      window.removeEventListener('storage', forceRefresh);
     };
   }, [state.activeForm, lang]);
 
@@ -1413,9 +1455,11 @@ export const ExamFormsManager: React.FC = () => {
       if (wasHiddenOnMobile) {
         await waitForUnscaledLayout();
       }
+      const selectedAbsCount = resolveSelectedSectionPages(state.absences).length;
       const suffix =
         state.activeForm === 'absences' &&
         !state.absences.combineAllHallsOnOnePage &&
+        selectedAbsCount <= 1 &&
         activeAbsencePage?.sectorOrHall
           ? `-${localizeText(activeAbsencePage.sectorOrHall)}`
           : '';
@@ -1447,9 +1491,10 @@ export const ExamFormsManager: React.FC = () => {
       if (wasHiddenOnMobile) {
         await waitForUnscaledLayout();
       }
+      const selectedAbsCount = resolveSelectedSectionPages(state.absences).length;
       const isMultiAbsence =
         state.activeForm === 'absences' &&
-        (state.absences.printAllPages || Boolean(state.absences.combineAllHallsOnOnePage));
+        (selectedAbsCount > 1 || Boolean(state.absences.combineAllHallsOnOnePage));
       const suffix =
         state.activeForm === 'absences' && !isMultiAbsence && activeAbsencePage?.sectorOrHall
           ? `-${localizeText(activeAbsencePage.sectorOrHall)}`
@@ -3187,13 +3232,18 @@ export const ExamFormsManager: React.FC = () => {
                 className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-purple-700 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Printer className="h-3.5 w-3.5" />
-                {state.activeForm === 'daily-handover' && state.dailyHandover.printAllPages
-                  ? uiCopy.printAllCount(formatNum(state.dailyHandover.pages.length))
-                  : state.activeForm === 'absences' &&
-                    state.absences.printAllPages &&
-                    !state.absences.combineAllHallsOnOnePage
-                  ? uiCopy.printAllCount(formatNum(state.absences.pages.length))
-                  : t.examForms.actions.printCurrent}
+                {(() => {
+                  const multiCount =
+                    state.activeForm === 'daily-handover'
+                      ? resolveSelectedSectionPages(state.dailyHandover).length
+                      : state.activeForm === 'absences' &&
+                        !state.absences.combineAllHallsOnOnePage
+                      ? resolveSelectedSectionPages(state.absences).length
+                      : 1;
+                  return multiCount > 1
+                    ? uiCopy.printAllCount(formatNum(multiCount))
+                    : t.examForms.actions.printCurrent;
+                })()}
               </button>
 
               <button
@@ -3334,19 +3384,15 @@ export const ExamFormsManager: React.FC = () => {
                   </button>
                 </div>
 
-                <label className="flex items-center gap-2 font-semibold text-indigo-950 tabular-nums">
-                  {t.examForms.designEditor.fontSizeLabel} ({formatNum(state.fontSize)}px):
-                  <input
-                    type="range"
-                    min={10}
-                    max={14}
-                    value={state.fontSize}
-                    onChange={(e) =>
-                      setState((prev) => ({ ...prev, fontSize: Number(e.target.value) }))
-                    }
-                    className="accent-purple-700"
-                  />
-                </label>
+                <FontSizeControl
+                  variant="compact"
+                  label={t.examForms.designEditor.fontSizeLabel}
+                  min={8}
+                  max={20}
+                  step={0.5}
+                  value={state.fontSize}
+                  onChange={(fontSize) => setState((prev) => ({ ...prev, fontSize }))}
+                />
 
                 <label className="flex items-center gap-2 font-semibold text-indigo-950 tabular-nums">
                   {t.examForms.designEditor.blankSpaceLabel} ({formatNum(state.minBlankWriteHeight)}px):
@@ -3991,21 +4037,15 @@ export const ExamFormsManager: React.FC = () => {
                       {uiCopy.portraitShort}
                     </button>
                   </div>
-                  <label className="flex items-center justify-between gap-2 font-semibold text-slate-700 tabular-nums">
-                    <span>
-                      {t.examForms.designEditor.fontSizeLabel} ({formatNum(state.fontSize)}px):
-                    </span>
-                    <input
-                      type="range"
-                      min={10}
-                      max={14}
-                      value={state.fontSize}
-                      onChange={(e) =>
-                        setState((prev) => ({ ...prev, fontSize: Number(e.target.value) }))
-                      }
-                      className="w-40 accent-purple-700"
-                    />
-                  </label>
+                  <FontSizeControl
+                    variant="panel"
+                    label={t.examForms.designEditor.fontSizeLabel}
+                    min={8}
+                    max={20}
+                    step={0.5}
+                    value={state.fontSize}
+                    onChange={(fontSize) => setState((prev) => ({ ...prev, fontSize }))}
+                  />
                   <label className="flex items-center justify-between gap-2 font-semibold text-slate-700 tabular-nums">
                     <span>
                       {t.examForms.designEditor.blankSpaceLabel} ({formatNum(state.minBlankWriteHeight)}px):
@@ -5123,7 +5163,7 @@ export const ExamFormsManager: React.FC = () => {
                         <span className="font-bold text-indigo-950">
                           {uiCopy.hallPagesCountLabel(formatNum(state.absences.pages.length))}
                         </span>
-                        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+                        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                           <label className="inline-flex items-center gap-1.5 font-semibold text-indigo-900 cursor-pointer">
                             <input
                               type="checkbox"
@@ -5141,27 +5181,149 @@ export const ExamFormsManager: React.FC = () => {
                             />
                             {uiCopy.combineAllHallsToggle}
                           </label>
-                          {!state.absences.combineAllHallsOnOnePage && (
-                            <label className="inline-flex items-center gap-1.5 font-semibold text-indigo-900 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={state.absences.printAllPages}
-                                onChange={(e) =>
-                                  setState((prev) => ({
-                                    ...prev,
-                                    absences: {
-                                      ...prev.absences,
-                                      printAllPages: e.target.checked,
-                                    },
-                                  }))
-                                }
-                                className="h-4 w-4 accent-purple-700"
-                              />
-                              {uiCopy.printAllPagesToggle}
-                            </label>
-                          )}
+                          {(() => {
+                            const absScope = resolveExamFormPageScopeMode(state.absences);
+                            const absPickedCount = resolveSelectedSectionPages(state.absences).length;
+                            const setAbsScope = (mode: 'single' | 'selected' | 'all') => {
+                              setState((prev) => {
+                                const prevIds = prev.absences.selectedPageIds ?? [];
+                                const validPrev = prevIds.filter((id) =>
+                                  prev.absences.pages.some((p) => p.id === id)
+                                );
+                                return {
+                                  ...prev,
+                                  absences: {
+                                    ...prev.absences,
+                                    pageScopeMode: mode,
+                                    printAllPages: mode === 'all',
+                                    selectedPageIds:
+                                      validPrev.length > 0
+                                        ? validPrev
+                                        : [prev.absences.activePageId || prev.absences.pages[0]?.id].filter(Boolean),
+                                  },
+                                };
+                              });
+                            };
+                            return (
+                              <div className="inline-flex items-center gap-0.5 rounded-lg bg-white/90 border border-indigo-200 p-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setAbsScope('single')}
+                                  className={`rounded-md px-2 py-1 text-[11px] font-bold cursor-pointer ${
+                                    absScope === 'single'
+                                      ? 'bg-purple-700 text-white shadow-xs'
+                                      : 'text-slate-600 hover:text-slate-900'
+                                  }`}
+                                >
+                                  {uiCopy.scopeSinglePage}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setAbsScope('selected')}
+                                  className={`rounded-md px-2 py-1 text-[11px] font-bold cursor-pointer tabular-nums ${
+                                    absScope === 'selected'
+                                      ? 'bg-indigo-600 text-white shadow-xs'
+                                      : 'text-slate-600 hover:text-slate-900'
+                                  }`}
+                                >
+                                  {uiCopy.scopeSelectedPages}
+                                  {absScope === 'selected'
+                                    ? ` (${formatNum(absPickedCount)}/${formatNum(state.absences.pages.length)})`
+                                    : ''}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setAbsScope('all')}
+                                  className={`rounded-md px-2 py-1 text-[11px] font-bold cursor-pointer ${
+                                    absScope === 'all'
+                                      ? 'bg-purple-700 text-white shadow-xs'
+                                      : 'text-slate-600 hover:text-slate-900'
+                                  }`}
+                                >
+                                  {uiCopy.scopeAllPages}
+                                </button>
+                              </div>
+                            );
+                          })()}
                         </div>
                       </div>
+
+                      {resolveExamFormPageScopeMode(state.absences) === 'selected' && (
+                        <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-2.5 py-2">
+                          <span className="text-[11px] font-bold text-indigo-950 me-1">
+                            {uiCopy.selectPagesHint}
+                          </span>
+                          {state.absences.pages.map((p, idx) => {
+                            const selectedSet = new Set(
+                              state.absences.selectedPageIds && state.absences.selectedPageIds.length > 0
+                                ? state.absences.selectedPageIds
+                                : [activeAbsencePage.id]
+                            );
+                            const isPicked = selectedSet.has(p.id);
+                            return (
+                              <button
+                                key={`abs_pick_${p.id}`}
+                                type="button"
+                                onClick={() => {
+                                  setState((prev) => {
+                                    const cur = new Set(
+                                      prev.absences.selectedPageIds &&
+                                        prev.absences.selectedPageIds.length > 0
+                                        ? prev.absences.selectedPageIds
+                                        : [prev.absences.activePageId || prev.absences.pages[0]?.id].filter(Boolean)
+                                    );
+                                    if (cur.has(p.id)) {
+                                      if (cur.size <= 1) return prev;
+                                      cur.delete(p.id);
+                                    } else {
+                                      cur.add(p.id);
+                                    }
+                                    return {
+                                      ...prev,
+                                      absences: {
+                                        ...prev.absences,
+                                        pageScopeMode: 'selected',
+                                        printAllPages: false,
+                                        selectedPageIds: Array.from(cur),
+                                      },
+                                    };
+                                  });
+                                }}
+                                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-bold cursor-pointer transition-colors ${
+                                  isPicked
+                                    ? 'bg-indigo-600 text-white shadow-xs'
+                                    : 'border border-slate-300 bg-slate-50 text-slate-700 hover:border-indigo-400'
+                                }`}
+                              >
+                                {isPicked && <Check className="h-3 w-3 shrink-0" />}
+                                <span>
+                                  {localizeText(p.sectorOrHall) ||
+                                    uiCopy.hallNumbered(formatNum(idx + 1))}
+                                </span>
+                              </button>
+                            );
+                          })}
+                          {state.absences.pages.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setState((prev) => ({
+                                  ...prev,
+                                  absences: {
+                                    ...prev.absences,
+                                    pageScopeMode: 'selected',
+                                    printAllPages: false,
+                                    selectedPageIds: prev.absences.pages.map((p) => p.id),
+                                  },
+                                }))
+                              }
+                              className="ms-auto rounded-md border border-indigo-300 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100 cursor-pointer"
+                            >
+                              {uiCopy.selectAll}
+                            </button>
+                          )}
+                        </div>
+                      )}
 
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-200/80 bg-white/80 px-2.5 py-2">
                         <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
@@ -5920,28 +6082,161 @@ export const ExamFormsManager: React.FC = () => {
 
                     {/* Day Pages Selector & Print Scope Toggle */}
                     <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-bold text-indigo-950">
                           {uiCopy.dayPagesCountLabel(formatNum(state.dailyHandover.pages.length))}
                         </span>
-                        <label className="inline-flex items-center gap-1.5 font-semibold text-indigo-900 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={state.dailyHandover.printAllPages}
-                            onChange={(e) =>
-                              setState((prev) => ({
+                        {(() => {
+                          const dailyScope = resolveExamFormPageScopeMode(state.dailyHandover);
+                          const dailyPickedCount = resolveSelectedSectionPages(state.dailyHandover).length;
+                          const setDailyScope = (mode: 'single' | 'selected' | 'all') => {
+                            setState((prev) => {
+                              const prevIds = prev.dailyHandover.selectedPageIds ?? [];
+                              const validPrev = prevIds.filter((id) =>
+                                prev.dailyHandover.pages.some((p) => p.id === id)
+                              );
+                              return {
                                 ...prev,
                                 dailyHandover: {
                                   ...prev.dailyHandover,
-                                  printAllPages: e.target.checked,
+                                  pageScopeMode: mode,
+                                  printAllPages: mode === 'all',
+                                  selectedPageIds:
+                                    validPrev.length > 0
+                                      ? validPrev
+                                      : [
+                                          prev.dailyHandover.activePageId ||
+                                            prev.dailyHandover.pages[0]?.id,
+                                        ].filter(Boolean),
                                 },
-                              }))
-                            }
-                            className="h-4 w-4 accent-purple-700"
-                          />
-                          {uiCopy.printAllPagesToggle}
-                        </label>
+                              };
+                            });
+                          };
+                          return (
+                            <div className="inline-flex items-center gap-0.5 rounded-lg bg-white/90 border border-indigo-200 p-0.5">
+                              <button
+                                type="button"
+                                onClick={() => setDailyScope('single')}
+                                className={`rounded-md px-2 py-1 text-[11px] font-bold cursor-pointer ${
+                                  dailyScope === 'single'
+                                    ? 'bg-purple-700 text-white shadow-xs'
+                                    : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                              >
+                                {uiCopy.scopeSinglePage}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDailyScope('selected')}
+                                className={`rounded-md px-2 py-1 text-[11px] font-bold cursor-pointer tabular-nums ${
+                                  dailyScope === 'selected'
+                                    ? 'bg-indigo-600 text-white shadow-xs'
+                                    : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                              >
+                                {uiCopy.scopeSelectedPages}
+                                {dailyScope === 'selected'
+                                  ? ` (${formatNum(dailyPickedCount)}/${formatNum(state.dailyHandover.pages.length)})`
+                                  : ''}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDailyScope('all')}
+                                className={`rounded-md px-2 py-1 text-[11px] font-bold cursor-pointer ${
+                                  dailyScope === 'all'
+                                    ? 'bg-purple-700 text-white shadow-xs'
+                                    : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                              >
+                                {uiCopy.scopeAllPages}
+                              </button>
+                            </div>
+                          );
+                        })()}
                       </div>
+
+                      {resolveExamFormPageScopeMode(state.dailyHandover) === 'selected' && (
+                        <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-2.5 py-2">
+                          <span className="text-[11px] font-bold text-indigo-950 me-1">
+                            {uiCopy.selectPagesHint}
+                          </span>
+                          {state.dailyHandover.pages.map((p, idx) => {
+                            const selectedSet = new Set(
+                              state.dailyHandover.selectedPageIds &&
+                                state.dailyHandover.selectedPageIds.length > 0
+                                ? state.dailyHandover.selectedPageIds
+                                : [activeDailyPage.id]
+                            );
+                            const isPicked = selectedSet.has(p.id);
+                            return (
+                              <button
+                                key={`dh_pick_${p.id}`}
+                                type="button"
+                                onClick={() => {
+                                  setState((prev) => {
+                                    const cur = new Set(
+                                      prev.dailyHandover.selectedPageIds &&
+                                        prev.dailyHandover.selectedPageIds.length > 0
+                                        ? prev.dailyHandover.selectedPageIds
+                                        : [
+                                            prev.dailyHandover.activePageId ||
+                                              prev.dailyHandover.pages[0]?.id,
+                                          ].filter(Boolean)
+                                    );
+                                    if (cur.has(p.id)) {
+                                      if (cur.size <= 1) return prev;
+                                      cur.delete(p.id);
+                                    } else {
+                                      cur.add(p.id);
+                                    }
+                                    return {
+                                      ...prev,
+                                      dailyHandover: {
+                                        ...prev.dailyHandover,
+                                        pageScopeMode: 'selected',
+                                        printAllPages: false,
+                                        selectedPageIds: Array.from(cur),
+                                      },
+                                    };
+                                  });
+                                }}
+                                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-bold cursor-pointer transition-colors ${
+                                  isPicked
+                                    ? 'bg-indigo-600 text-white shadow-xs'
+                                    : 'border border-slate-300 bg-slate-50 text-slate-700 hover:border-indigo-400'
+                                }`}
+                              >
+                                {isPicked && <Check className="h-3 w-3 shrink-0" />}
+                                <span>
+                                  {uiCopy.dayLabel(
+                                    formatNum(idx + 1),
+                                    localizeText(p.dayName) || uiCopy.unnamed
+                                  )}
+                                </span>
+                              </button>
+                            );
+                          })}
+                          {state.dailyHandover.pages.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setState((prev) => ({
+                                  ...prev,
+                                  dailyHandover: {
+                                    ...prev.dailyHandover,
+                                    pageScopeMode: 'selected',
+                                    printAllPages: false,
+                                    selectedPageIds: prev.dailyHandover.pages.map((p) => p.id),
+                                  },
+                                }))
+                              }
+                              className="ms-auto rounded-md border border-indigo-300 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100 cursor-pointer"
+                            >
+                              {uiCopy.selectAll}
+                            </button>
+                          )}
+                        </div>
+                      )}
 
                       <div className="flex flex-wrap gap-1.5">
                         {state.dailyHandover.pages.map((p, idx) => {
@@ -7308,11 +7603,19 @@ export const ExamFormsManager: React.FC = () => {
               mobileView === 'editor' ? 'hidden lg:block print:block' : 'block'
             } pb-8 space-y-3 print:pb-0 print:space-y-0`}
           >
-            <div className="no-print rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-xs">
+            <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-xs">
               <FontPickerControl
                 variant="compact"
                 value={state.fontFamily ?? 'vazirmatn'}
                 onChange={(fontFamily) => setState((prev) => ({ ...prev, fontFamily }))}
+              />
+              <FontSizeControl
+                variant="compact"
+                min={8}
+                max={20}
+                step={0.5}
+                value={state.fontSize}
+                onChange={(fontSize) => setState((prev) => ({ ...prev, fontSize }))}
               />
             </div>
             <div
@@ -7348,7 +7651,11 @@ export const ExamFormsManager: React.FC = () => {
                         }
                   }
                 >
-                  <ExamFormSheet state={state} proctoring={proctoringSource} sheetRef={sheetRef} />
+                  <ExamFormSheet
+                    state={isExportingPdf || isExportingPng ? state : deferredSheetState}
+                    proctoring={proctoringSource}
+                    sheetRef={sheetRef}
+                  />
                 </div>
               </div>
             </div>

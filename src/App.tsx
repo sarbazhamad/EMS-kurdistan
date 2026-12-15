@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Globe } from 'lucide-react';
+import { BackupScheduleManager } from './components/BackupScheduleManager';
 import { ExamFormsManager } from './components/ExamFormsManager';
 import { ExamScheduleBuilder } from './components/ExamScheduleBuilder';
 import { FirestoreErrorBoundary } from './components/FirestoreErrorBoundary';
@@ -34,7 +35,8 @@ type ActiveModule =
   | 'exam-schedule'
   | 'exam-forms'
   | 'student-seating'
-  | 'student-lookup';
+  | 'student-lookup'
+  | 'backup-manager';
 
 function isStudentUrlActive(): boolean {
   if (typeof window === 'undefined') return false;
@@ -222,6 +224,18 @@ function AppContent() {
             >
               {t.shell.nav.studentLookup}
             </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveModule('backup-manager')}
+              className={`rounded-lg px-2.5 xl:px-3 py-2 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                activeModule === 'backup-manager'
+                  ? 'bg-rose-400 text-slate-950 font-bold shadow-md ring-2 ring-rose-200/80'
+                  : 'bg-white/10 text-slate-100 hover:bg-rose-500/25 hover:text-white'
+              }`}
+            >
+              {t.shell.nav.backupManager}
+            </button>
           </nav>
 
           {/* Zone 3: Language Switcher & Primary PWA Install Action */}
@@ -250,7 +264,7 @@ function AppContent() {
         </div>
 
         {/* Compact / Mobile Module Switcher Bar */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 lg:hidden border-t border-slate-700/60 bg-slate-900/60 px-3 py-1.5 gap-1.5">
+        <div className="grid grid-cols-2 sm:grid-cols-6 lg:hidden border-t border-slate-700/60 bg-slate-900/60 px-3 py-1.5 gap-1.5">
           <button
             type="button"
             onClick={() => setActiveModule('proctoring')}
@@ -298,13 +312,24 @@ function AppContent() {
           <button
             type="button"
             onClick={() => setActiveModule('student-lookup')}
-            className={`col-span-2 sm:col-span-1 rounded-md py-1.5 px-2 text-xs font-bold transition-colors truncate cursor-pointer ${
+            className={`rounded-md py-1.5 px-2 text-xs font-bold transition-colors truncate cursor-pointer ${
               activeModule === 'student-lookup'
                 ? 'bg-teal-400 text-slate-950 shadow-xs'
                 : 'bg-white/10 text-slate-100 hover:bg-white/20'
             }`}
           >
             {t.shell.nav.studentLookupShort}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveModule('backup-manager')}
+            className={`rounded-md py-1.5 px-2 text-xs font-bold transition-colors truncate cursor-pointer ${
+              activeModule === 'backup-manager'
+                ? 'bg-rose-400 text-slate-950 shadow-xs'
+                : 'bg-white/10 text-slate-100 hover:bg-white/20'
+            }`}
+          >
+            {t.shell.nav.backupManagerShort}
           </button>
         </div>
       </header>
@@ -319,8 +344,10 @@ function AppContent() {
           <ExamFormsManager />
         ) : activeModule === 'student-seating' ? (
           <StudentSeatingManager onOpenStudentMode={openStandaloneStudentMode} />
-        ) : (
+        ) : activeModule === 'student-lookup' ? (
           <StudentHallLookup />
+        ) : (
+          <BackupScheduleManager />
         )}
       </main>
 

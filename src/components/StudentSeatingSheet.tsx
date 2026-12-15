@@ -5,9 +5,11 @@ import { getPresetFormPalette } from '../data/examFormsData';
 import {
   buildGradeColorMap,
   computeHallSummary,
+  getDoorRelativeRowCol,
   getHallDisabledSet,
   makePlacementKey,
   normalizeTextKey,
+  resolveSelectedHalls,
 } from '../data/studentSeatingEngine';
 import { AppLanguage } from '../i18n/types';
 import {
@@ -214,9 +216,7 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
           : never
       >();
 
-  const hallsToRender = state.printAllHalls
-    ? state.halls
-    : state.halls.filter((h) => h.id === state.activeHallId);
+  const hallsToRender = resolveSelectedHalls(state);
 
   const renderHalls =
     hallsToRender.length > 0 ? hallsToRender : state.halls.slice(0, 1);
@@ -443,8 +443,8 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
         const baseChromeFont =
           Math.round(
             Math.max(
-              9.5,
-              Math.min(13.5 * paperScale, (state.fontSize - 1) * paperScale)
+              7.5,
+              Math.min(14.5 * paperScale, (state.fontSize - 1) * paperScale)
             ) * 10
           ) / 10;
         const chromeFontSize = isUltraDense
@@ -643,44 +643,55 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                 gridTemplateRows: `auto repeat(${rows}, minmax(0, 1fr))`,
               }}
             >
-              {/* Top-Left Corner Spacer + Column Headers */}
+              {/* Top-Left Corner Spacer + Column Headers (Col 1 starts from door side) */}
               <div />
-              {Array.from({ length: cols }).map((_, cIdx) => (
-                <div
-                  key={`col_h_${cIdx}`}
-                  className={`rounded border text-center font-bold tabular-nums flex items-center justify-center overflow-hidden ${
-                    isUltraDense ? 'py-0.5' : 'py-1'
-                  }`}
-                  style={{
-                    backgroundColor: palette.softBg,
-                    borderColor: palette.border,
-                    color: palette.primary,
-                    fontSize: `${effectiveAxisSize}px`,
-                    lineHeight: 1.1,
-                  }}
-                >
-                  {copy.colWord} {formatNum(cIdx + 1)}
-                </div>
-              ))}
-
-              {/* Rows & Desk Cells */}
-              {Array.from({ length: rows }).map((_, rIdx) => (
-                <React.Fragment key={`row_${rIdx}`}>
-                  {/* Row Header */}
+              {Array.from({ length: cols }).map((_, cIdx) => {
+                const colNum = getDoorRelativeRowCol(
+                  cIdx,
+                  rows,
+                  cols,
+                  doorPosition,
+                  isRtl
+                ).column;
+                return (
                   <div
-                    className="rounded border flex items-center justify-center text-center px-1 font-bold tabular-nums min-h-0 overflow-hidden whitespace-nowrap"
+                    key={`col_h_${cIdx}`}
+                    className={`rounded border text-center font-bold tabular-nums flex items-center justify-center overflow-hidden ${
+                      isUltraDense ? 'py-0.5' : 'py-1'
+                    }`}
                     style={{
                       backgroundColor: palette.softBg,
                       borderColor: palette.border,
                       color: palette.primary,
                       fontSize: `${effectiveAxisSize}px`,
-                      lineHeight: 1.05,
+                      lineHeight: 1.1,
                     }}
                   >
-                    {estRowH < 22
-                      ? formatNum(rIdx + 1)
-                      : `${copy.rowWord} ${formatNum(rIdx + 1)}`}
+                    {copy.colWord} {formatNum(colNum)}
                   </div>
+                );
+              })}
+
+              {/* Rows & Desk Cells (Row 1 starts from bottom / door side) */}
+              {Array.from({ length: rows }).map((_, rIdx) => {
+                const rowNum = rows - rIdx;
+                return (
+                  <React.Fragment key={`row_${rIdx}`}>
+                    {/* Row Header */}
+                    <div
+                      className="rounded border flex items-center justify-center text-center px-1 font-bold tabular-nums min-h-0 overflow-hidden whitespace-nowrap"
+                      style={{
+                        backgroundColor: palette.softBg,
+                        borderColor: palette.border,
+                        color: palette.primary,
+                        fontSize: `${effectiveAxisSize}px`,
+                        lineHeight: 1.05,
+                      }}
+                    >
+                      {estRowH < 22
+                        ? formatNum(rowNum)
+                        : `${copy.rowWord} ${formatNum(rowNum)}`}
+                    </div>
 
                   {/* Desk Cells */}
                   {Array.from({ length: cols }).map((__, cIdx) => {
@@ -1019,7 +1030,8 @@ export const StudentSeatingSheet: React.FC<StudentSeatingSheetProps> = ({
                     );
                   })}
                 </React.Fragment>
-              ))}
+                );
+              })}
             </div>
 
             {/* Bottom of Grid: Board & Proctor Desk + Physical Door (Left / Center / Right / None) */}

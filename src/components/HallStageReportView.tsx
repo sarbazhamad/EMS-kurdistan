@@ -25,17 +25,20 @@ import {
   HallReportEntry,
 } from '../utils/seatingReportExports';
 import { AnchoredLogo } from './AnchoredLogo';
+import { FontSizeControl } from './FontSizeControl';
 
 interface HallStageReportViewProps {
   state: StudentSeatingState;
   onChangeOrientation: (orientation: 'landscape' | 'portrait') => void;
   onChangePaperSize: (paperSize: 'a4' | 'a3') => void;
+  onChangeFontSize: (fontSize: number) => void;
 }
 
 export const HallStageReportView: React.FC<HallStageReportViewProps> = ({
   state,
   onChangeOrientation,
   onChangePaperSize,
+  onChangeFontSize,
 }) => {
   const { lang, dir, isRtl, t, localizeText, formatNum } = useLanguage();
   const copy = HALL_REPORT_COPY[lang];
@@ -95,6 +98,7 @@ export const HallStageReportView: React.FC<HallStageReportViewProps> = ({
     : 1110;
 
   // Section 1 gets its own dedicated page(s), separate from Section 2
+  const userFontSize = Math.max(8, Math.min(22, Number(state.fontSize) || 12));
   const totalAllDetailRows = useMemo(
     () => report.halls.reduce((s, h) => s + h.totalDetailRows, 0),
     [report.halls]
@@ -102,8 +106,8 @@ export const HallStageReportView: React.FC<HallStageReportViewProps> = ({
   const isDenseDetail = totalAllDetailRows > (isLandscape ? 10 : 15);
   const detailCellPadY = isDenseDetail ? 4 : 7;
   const detailFontSize = isDenseDetail
-    ? Math.max(10, Math.round((10.8 * paperScale) * 10) / 10)
-    : Math.round(12 * paperScale * 10) / 10;
+    ? Math.max(7.5, Math.round((userFontSize - 1.2) * paperScale * 10) / 10)
+    : Math.round(userFontSize * paperScale * 10) / 10;
 
   const maxDetailRowsPerPage = isA3
     ? isLandscape
@@ -201,9 +205,9 @@ export const HallStageReportView: React.FC<HallStageReportViewProps> = ({
     }
   };
 
-  const baseFontSize = Math.round(12 * paperScale * 10) / 10;
-  const thFontSize = Math.round(11.5 * paperScale * 10) / 10;
-  const headerFontSize = Math.round(11.5 * paperScale * 10) / 10;
+  const baseFontSize = Math.round(userFontSize * paperScale * 10) / 10;
+  const thFontSize = Math.max(7.5, Math.round((userFontSize - 0.5) * paperScale * 10) / 10);
+  const headerFontSize = Math.max(7.5, Math.round((userFontSize - 0.5) * paperScale * 10) / 10);
 
   const renderOfficialHeader = (pageNumber: number) => (
     <div
@@ -269,7 +273,7 @@ export const HallStageReportView: React.FC<HallStageReportViewProps> = ({
         </div>
         <div
           style={{
-            fontSize: `${Math.max(9.5, headerFontSize - 1)}px`,
+            fontSize: `${Math.max(7, headerFontSize - 1)}px`,
             opacity: 0.9,
           }}
         >
@@ -316,7 +320,10 @@ export const HallStageReportView: React.FC<HallStageReportViewProps> = ({
         <div className="font-bold" style={{ color: palette.primary }}>
           {localizeText(state.header.committeeChairName) || copy.chairTitleFallback}
         </div>
-        <div className="mt-5 text-xs text-slate-500">
+        <div
+          className="mt-5 text-slate-500"
+          style={{ fontSize: `${Math.max(7.5, Math.round((baseFontSize - 1) * 10) / 10)}px` }}
+        >
           {copy.signatureLine} ....................................
         </div>
       </div>
@@ -325,7 +332,10 @@ export const HallStageReportView: React.FC<HallStageReportViewProps> = ({
           {copy.principalTitle}
         </div>
         <div className="mt-0.5 font-bold">{localizeText(state.header.principalName)}</div>
-        <div className="mt-3 text-xs text-slate-500">
+        <div
+          className="mt-3 text-slate-500"
+          style={{ fontSize: `${Math.max(7.5, Math.round((baseFontSize - 1) * 10) / 10)}px` }}
+        >
           {copy.signAndStamp}: ....................................
         </div>
       </div>
@@ -412,7 +422,15 @@ export const HallStageReportView: React.FC<HallStageReportViewProps> = ({
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <FontSizeControl
+            variant="compact"
+            min={8}
+            max={22}
+            step={0.5}
+            value={userFontSize}
+            onChange={onChangeFontSize}
+          />
           <div className="flex items-center gap-0.5 p-1 bg-slate-100 rounded-lg">
             {(['a4', 'a3'] as const).map((sz) => (
               <button
@@ -495,12 +513,18 @@ export const HallStageReportView: React.FC<HallStageReportViewProps> = ({
                             backgroundColor: palette.softBg,
                           }}
                         >
-                          <div className="text-[11px] font-semibold text-slate-600">
+                          <div
+                            className="font-semibold text-slate-600"
+                            style={{ fontSize: `${Math.max(7.5, Math.round((baseFontSize - 1) * 10) / 10)}px` }}
+                          >
                             {kpi.label}
                           </div>
                           <div
-                            className="text-base font-extrabold mt-0.5"
-                            style={{ color: palette.primary }}
+                            className="font-extrabold mt-0.5"
+                            style={{
+                              color: palette.primary,
+                              fontSize: `${Math.round((baseFontSize + 3.5) * 10) / 10}px`,
+                            }}
                           >
                             {kpi.val}
                           </div>
@@ -654,7 +678,10 @@ export const HallStageReportView: React.FC<HallStageReportViewProps> = ({
                                       }}
                                     >
                                       <div>{hall.hallName}</div>
-                                      <div className="text-[10px] font-medium text-slate-500 mt-0.5">
+                                      <div
+                                        className="font-medium text-slate-500 mt-0.5"
+                                        style={{ fontSize: `${Math.max(7, Math.round((detailFontSize - 1.5) * 10) / 10)}px` }}
+                                      >
                                         {formatNum(hall.rows)}×{formatNum(hall.columns)}
                                       </div>
                                     </td>
@@ -743,7 +770,10 @@ export const HallStageReportView: React.FC<HallStageReportViewProps> = ({
                                         {formatNum(hall.seatedCount)} /{' '}
                                         {formatNum(hall.capacity)}
                                       </div>
-                                      <div className="text-[10.5px] font-semibold text-slate-600 mt-0.5">
+                                      <div
+                                        className="font-semibold text-slate-600 mt-0.5"
+                                        style={{ fontSize: `${Math.max(7, Math.round((detailFontSize - 1.2) * 10) / 10)}px` }}
+                                      >
                                         {formatNum(hall.emptyCount)} {copy.emptyWord}
                                       </div>
                                     </td>

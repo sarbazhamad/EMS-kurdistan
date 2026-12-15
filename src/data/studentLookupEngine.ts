@@ -3,6 +3,7 @@ import { ExamScheduleRow, ExamScheduleState, GradeColumn } from '../types/examSc
 import { SeatingHall, StudentSeatingState } from '../types/studentSeating';
 import { normalizeExamScheduleState } from './sampleData';
 import {
+  getDoorRelativeRowCol,
   loadSharedSchoolSetup,
   normalizeStudentSeatingState,
   parsePlacementKey,
@@ -113,9 +114,15 @@ export function loadPublishedSeatingData(): PublishedSeatingData {
       if (!parsed) continue;
       const hall = hallMap.get(parsed.hallId);
       if (!hall) continue;
+      const rows = Math.max(1, hall.rows);
       const cols = Math.max(1, hall.columns);
-      const row = Math.floor(parsed.slotIndex / cols) + 1;
-      const column = (parsed.slotIndex % cols) + 1;
+      const { row, column } = getDoorRelativeRowCol(
+        parsed.slotIndex,
+        rows,
+        cols,
+        hall.doorPosition ?? 'right',
+        true
+      );
       const offset = hallOffsetMap.get(hall.id) ?? 0;
       const deskNumber = state.continuousDeskNumbering
         ? offset + parsed.slotIndex + 1

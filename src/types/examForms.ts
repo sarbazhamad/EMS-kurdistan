@@ -206,6 +206,8 @@ export interface ExamFormsState {
   absences: {
     activePageId: string;
     printAllPages: boolean;
+    pageScopeMode?: 'single' | 'selected' | 'all';
+    selectedPageIds?: string[];
     combineAllHallsOnOnePage?: boolean;
     mirrorFromFirstHall?: boolean;
     noAutoDateMigrated?: boolean;
@@ -220,6 +222,8 @@ export interface ExamFormsState {
   dailyHandover: {
     activePageId: string;
     printAllPages: boolean;
+    pageScopeMode?: 'single' | 'selected' | 'all';
+    selectedPageIds?: string[];
     pages: DailyHandoverPage[];
   };
 

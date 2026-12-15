@@ -192,7 +192,7 @@ export const ExamScheduleSheet: React.FC<ExamScheduleSheetProps> = ({ state, she
           alignItems: 'center',
           gap: '8px',
           marginTop: '8px',
-          fontSize: `${Math.max(10.5, state.fontSize - 1.5)}px`,
+          fontSize: `${Math.max(7.5, state.fontSize - 1.5)}px`,
           color: onDark ? colors.headerText : colors.textColor,
           opacity: onDark ? 0.94 : 0.85,
         }}
@@ -250,7 +250,7 @@ export const ExamScheduleSheet: React.FC<ExamScheduleSheetProps> = ({ state, she
               {state.header.directorate && (
                 <div
                   style={{
-                    fontSize: `${Math.max(11, state.fontSize - 1)}px`,
+                    fontSize: `${Math.max(8, state.fontSize - 1)}px`,
                     color: colors.textColor,
                     opacity: 0.78,
                     fontWeight: 500,
@@ -357,7 +357,7 @@ export const ExamScheduleSheet: React.FC<ExamScheduleSheetProps> = ({ state, she
               </div>
               <div style={{ position: 'relative', zIndex: 2 }}>
                 {state.header.directorate && (
-                  <div style={{ fontSize: `${Math.max(11, state.fontSize - 1)}px`, opacity: 0.9 }}>
+                  <div style={{ fontSize: `${Math.max(8, state.fontSize - 1)}px`, opacity: 0.9 }}>
                     {localizeText(state.header.directorate)}
                   </div>
                 )}
@@ -420,7 +420,7 @@ export const ExamScheduleSheet: React.FC<ExamScheduleSheetProps> = ({ state, she
               {/* Center Titles */}
               <div style={{ flex: 1, textAlign: 'center', position: 'relative', zIndex: 2 }}>
                 {state.header.directorate && (
-                  <div style={{ fontSize: `${Math.max(11, state.fontSize - 1)}px`, opacity: 0.92 }}>
+                  <div style={{ fontSize: `${Math.max(8, state.fontSize - 1)}px`, opacity: 0.92 }}>
                     {localizeText(state.header.directorate)}
                   </div>
                 )}
@@ -723,7 +723,7 @@ export const ExamScheduleSheet: React.FC<ExamScheduleSheetProps> = ({ state, she
               style={{
                 margin: 0,
                 paddingInlineStart: '20px',
-                fontSize: `${Math.max(11, state.fontSize - 1)}px`,
+                fontSize: `${Math.max(8, state.fontSize - 1)}px`,
                 lineHeight: 1.65,
                 color: colors.textColor,
               }}
@@ -772,7 +772,7 @@ export const ExamScheduleSheet: React.FC<ExamScheduleSheetProps> = ({ state, she
                 alignItems: 'center',
                 justifyContent: 'center',
                 textAlign: 'center',
-                fontSize: '10.5px',
+                fontSize: `${Math.max(7.5, state.fontSize - 2)}px`,
                 fontWeight: 600,
                 color: hexToRgba(colors.primary, 0.55),
                 padding: '6px',

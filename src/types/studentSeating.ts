@@ -5,6 +5,8 @@ export type SeatingDistributionMode = 'sequential' | 'random';
 
 export type SeatingDoorPosition = 'right' | 'center' | 'left' | 'none';
 
+export type SeatingHallScopeMode = 'single' | 'selected' | 'all';
+
 export interface SeatingStudent {
   id: string;
   fullName: string;
@@ -56,6 +58,8 @@ export interface StudentSeatingState {
   placements: SeatingPlacements;
   activeHallId: string;
   printAllHalls: boolean;
+  hallSelectionMode?: SeatingHallScopeMode;
+  selectedHallIds?: string[];
   avoidSameGradeAdjacent: boolean;
   continuousDeskNumbering: boolean;
   colorByGrade?: boolean;

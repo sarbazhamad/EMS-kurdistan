@@ -48,6 +48,7 @@ import {
   distributeStudentsIntoPlacements,
   exportStudentSeatingCsv,
   exportStudentSeatingExcel,
+  getDoorRelativeRowCol,
   getHallActiveCapacity,
   getHallDisabledSet,
   loadSharedSchoolSetup,
@@ -57,6 +58,8 @@ import {
   normalizeTextKey,
   parseBulkSeatingStudents,
   parsePlacementKey,
+  resolveSeatingHallScope,
+  resolveSelectedHalls,
   sanitizePlacements,
 } from '../data/studentSeatingEngine';
 import { AppLanguage } from '../i18n/types';
@@ -65,12 +68,14 @@ import {
   SeatingColorSettings,
   SeatingDistributionMode,
   SeatingDoorPosition,
+  SeatingHallScopeMode,
   SeatingStudent,
   StudentSeatingState,
 } from '../types/studentSeating';
 import { exportElementAsPdf, exportElementAsPng, triggerPrintWithPdfFallback } from '../utils/exportHelpers';
 import { LogoSizeControl } from './AnchoredLogo';
 import { FontPickerControl } from './FontPickerControl';
+import { FontSizeControl } from './FontSizeControl';
 import { HallStageReportView } from './HallStageReportView';
 import { StudentSeatingSheet } from './StudentSeatingSheet';
 
@@ -188,7 +193,10 @@ interface SeatingCopy {
   importJsonBtn: string;
   resetDefaultsBtn: string;
   printSingleHall: string;
+  printSelectedHalls: string;
   printAllHalls: string;
+  selectAllShort: string;
+  selectedHallsHint: string;
   printBtn: string;
   exportPdfBtn: string;
   exportPngBtn: string;
@@ -304,7 +312,10 @@ const COPY: Record<AppLanguage, SeatingCopy> = {
     importJsonBtn: 'گەڕاندنەوە',
     resetDefaultsBtn: 'بنەڕەتی',
     printSingleHall: 'تەنها ئەم هۆڵە',
+    printSelectedHalls: 'چەند هۆڵێک',
     printAllHalls: 'هەموو هۆڵەکان',
+    selectAllShort: 'هەمووی',
+    selectedHallsHint: 'ئەو هۆڵانە دیاری بکە کە دەتەوێت چاپ یان هەناردە بکرێن:',
     printBtn: 'چاپ',
     exportPdfBtn: 'PDF',
     exportPngBtn: 'وێنە PNG',
@@ -419,7 +430,10 @@ const COPY: Record<AppLanguage, SeatingCopy> = {
     importJsonBtn: 'ڤەگەڕاندن',
     resetDefaultsBtn: 'بنەڕەتی',
     printSingleHall: 'تنێ ئەڤ هۆلە',
+    printSelectedHalls: 'چەند هۆڵەک',
     printAllHalls: 'هەمی هۆل',
+    selectAllShort: 'هەمی',
+    selectedHallsHint: 'وان هۆلان دەستنیشان بکە یێن تو دخوازیت چاپ یان هاوردە بکەی:',
     printBtn: 'چاپ',
     exportPdfBtn: 'PDF',
     exportPngBtn: 'وێنە PNG',
@@ -534,7 +548,10 @@ const COPY: Record<AppLanguage, SeatingCopy> = {
     importJsonBtn: 'استيراد',
     resetDefaultsBtn: 'افتراضي',
     printSingleHall: 'هذه القاعة فقط',
+    printSelectedHalls: 'قاعات محددة',
     printAllHalls: 'كل القاعات',
+    selectAllShort: 'الكل',
+    selectedHallsHint: 'اختر القاعات المطلوبة للطباعة أو التصدير:',
     printBtn: 'طباعة',
     exportPdfBtn: 'PDF',
     exportPngBtn: 'صورة PNG',
@@ -649,7 +666,10 @@ const COPY: Record<AppLanguage, SeatingCopy> = {
     importJsonBtn: 'Import',
     resetDefaultsBtn: 'Reset',
     printSingleHall: 'Active Hall',
+    printSelectedHalls: 'Select Halls',
     printAllHalls: 'All Halls',
+    selectAllShort: 'All',
+    selectedHallsHint: 'Select halls to include in print & export:',
     printBtn: 'Print',
     exportPdfBtn: 'PDF',
     exportPngBtn: 'PNG',
@@ -1155,9 +1175,16 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
       }
       deskNum = prior + cell.slotIndex + 1;
     }
+    const { row, column } = getDoorRelativeRowCol(
+      cell.slotIndex,
+      hall.rows,
+      hall.columns,
+      hall.doorPosition ?? 'right',
+      dir === 'rtl'
+    );
     const stuId = state.placements[makePlacementKey(hall.id, cell.slotIndex)];
     const student = stuId ? studentMap.get(stuId) : undefined;
-    return { hall, deskNum, student };
+    return { hall, deskNum, row, column, student };
   };
 
   const modalCellMeta = describeCell(modalCell);
@@ -1506,6 +1533,7 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
         ...prev,
         halls: [...prev.halls, newHall],
         activeHallId: newHall.id,
+        selectedHallIds: Array.from(new Set([...(prev.selectedHallIds ?? [prev.activeHallId]), newHall.id])),
       };
     });
   };
@@ -2487,26 +2515,21 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
                   ))}
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-0.5 tabular-nums">
-                      {copy.fontSizeLabel}: {formatNum(state.fontSize)}px
-                    </label>
-                    <input
-                      type="range"
-                      min={9}
-                      max={20}
-                      step={0.5}
-                      value={state.fontSize}
-                      onChange={(e) =>
-                        setState((prev) => ({
-                          ...prev,
-                          fontSize: Number(e.target.value),
-                        }))
-                      }
-                      className="w-full cursor-pointer"
-                    />
-                  </div>
+                <div className="space-y-2.5">
+                  <FontSizeControl
+                    variant="panel"
+                    label={copy.fontSizeLabel}
+                    min={8}
+                    max={22}
+                    step={0.5}
+                    value={state.fontSize}
+                    onChange={(fontSize) =>
+                      setState((prev) => ({
+                        ...prev,
+                        fontSize,
+                      }))
+                    }
+                  />
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 mb-0.5 tabular-nums">
                       {copy.cellPaddingLabel}: {formatNum(state.cellPadding)}px
@@ -2668,6 +2691,9 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
               }
               onChangePaperSize={(paperSize) =>
                 setState((prev) => ({ ...prev, paperSize }))
+              }
+              onChangeFontSize={(fontSize) =>
+                setState((prev) => ({ ...prev, fontSize }))
               }
             />
           ) : (
@@ -2844,10 +2870,15 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
                           const nextHalls = prev.halls.filter(
                             (h) => h.id !== activeHall.id
                           );
+                          const nextSelected = (prev.selectedHallIds ?? []).filter(
+                            (id) => id !== activeHall.id
+                          );
                           return {
                             ...prev,
                             halls: nextHalls,
                             activeHallId: nextHalls[0].id,
+                            selectedHallIds:
+                              nextSelected.length > 0 ? nextSelected : [nextHalls[0].id],
                             placements: sanitizePlacements(
                               prev.placements,
                               prev.students,
@@ -3011,7 +3042,16 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <FontSizeControl
+                  variant="compact"
+                  min={8}
+                  max={22}
+                  step={0.5}
+                  value={state.fontSize}
+                  onChange={(fontSize) => setState((prev) => ({ ...prev, fontSize }))}
+                />
+
                 {/* Quick A4 / A3 Paper Size Toggle */}
                 <div className="flex items-center gap-0.5 p-1 bg-slate-100 rounded-lg">
                   {(['a4', 'a3'] as const).map((sz) => (
@@ -3048,33 +3088,138 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
                   ))}
                 </div>
 
-                {/* Single / All Halls Toggle */}
-                <div className="flex items-center gap-0.5 p-1 bg-slate-100 rounded-lg">
-                  <button
-                    type="button"
-                    onClick={() => setState((prev) => ({ ...prev, printAllHalls: false }))}
-                    className={`px-2 py-1 text-[11px] font-semibold rounded-md cursor-pointer whitespace-nowrap ${
-                      !state.printAllHalls
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'text-slate-600'
-                    }`}
-                  >
-                    {copy.printSingleHall}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setState((prev) => ({ ...prev, printAllHalls: true }))}
-                    className={`px-2 py-1 text-[11px] font-semibold rounded-md cursor-pointer whitespace-nowrap ${
-                      state.printAllHalls
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'text-slate-600'
-                    }`}
-                  >
-                    {copy.printAllHalls}
-                  </button>
-                </div>
+                {/* Single / Selected / All Halls Toggle */}
+                {(() => {
+                  const hallScopeMode = resolveSeatingHallScope(state);
+                  const resolvedCount = resolveSelectedHalls(state).length;
+                  const setScopeMode = (mode: SeatingHallScopeMode) => {
+                    setState((prev) => {
+                      const prevIds = prev.selectedHallIds ?? [];
+                      const validPrev = prevIds.filter((id) =>
+                        prev.halls.some((h) => h.id === id)
+                      );
+                      return {
+                        ...prev,
+                        hallSelectionMode: mode,
+                        printAllHalls: mode === 'all',
+                        selectedHallIds:
+                          validPrev.length > 0
+                            ? validPrev
+                            : [prev.activeHallId || prev.halls[0]?.id].filter(Boolean),
+                      };
+                    });
+                  };
+                  return (
+                    <div className="flex items-center gap-0.5 p-1 bg-slate-100 rounded-lg">
+                      <button
+                        type="button"
+                        onClick={() => setScopeMode('single')}
+                        className={`px-2 py-1 text-[11px] font-semibold rounded-md cursor-pointer whitespace-nowrap ${
+                          hallScopeMode === 'single'
+                            ? 'bg-white text-slate-900 shadow-sm'
+                            : 'text-slate-600'
+                        }`}
+                      >
+                        {copy.printSingleHall}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setScopeMode('selected')}
+                        className={`px-2 py-1 text-[11px] font-semibold rounded-md cursor-pointer whitespace-nowrap tabular-nums ${
+                          hallScopeMode === 'selected'
+                            ? 'bg-indigo-600 text-white shadow-sm'
+                            : 'text-slate-600'
+                        }`}
+                      >
+                        {copy.printSelectedHalls}
+                        {hallScopeMode === 'selected'
+                          ? ` (${formatNum(resolvedCount)}/${formatNum(state.halls.length)})`
+                          : ''}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setScopeMode('all')}
+                        className={`px-2 py-1 text-[11px] font-semibold rounded-md cursor-pointer whitespace-nowrap ${
+                          hallScopeMode === 'all'
+                            ? 'bg-white text-slate-900 shadow-sm'
+                            : 'text-slate-600'
+                        }`}
+                      >
+                        {copy.printAllHalls}
+                      </button>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
+
+            {/* Custom Multi-Hall Selection Chips (when 'selected' scope is active) */}
+            {resolveSeatingHallScope(state) === 'selected' && (
+              <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-2">
+                <span className="text-[11px] font-bold text-indigo-950 me-1">
+                  {copy.selectedHallsHint}
+                </span>
+                {state.halls.map((h) => {
+                  const selectedSet = new Set(
+                    state.selectedHallIds && state.selectedHallIds.length > 0
+                      ? state.selectedHallIds
+                      : [state.activeHallId]
+                  );
+                  const isPicked = selectedSet.has(h.id);
+                  return (
+                    <button
+                      key={`pick_${h.id}`}
+                      type="button"
+                      onClick={() => {
+                        setState((prev) => {
+                          const cur = new Set(
+                            prev.selectedHallIds && prev.selectedHallIds.length > 0
+                              ? prev.selectedHallIds
+                              : [prev.activeHallId]
+                          );
+                          if (cur.has(h.id)) {
+                            if (cur.size <= 1) return prev;
+                            cur.delete(h.id);
+                          } else {
+                            cur.add(h.id);
+                          }
+                          return {
+                            ...prev,
+                            hallSelectionMode: 'selected',
+                            printAllHalls: false,
+                            selectedHallIds: Array.from(cur),
+                          };
+                        });
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                        isPicked
+                          ? 'bg-indigo-600 text-white shadow-xs'
+                          : 'border border-slate-300 bg-white text-slate-700 hover:border-indigo-400'
+                      }`}
+                    >
+                      {isPicked && <Check className="h-3 w-3 shrink-0" />}
+                      <span>{h.name}</span>
+                    </button>
+                  );
+                })}
+                {state.halls.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setState((prev) => ({
+                        ...prev,
+                        hallSelectionMode: 'selected',
+                        printAllHalls: false,
+                        selectedHallIds: prev.halls.map((h) => h.id),
+                      }))
+                    }
+                    className="ms-auto rounded-md border border-indigo-300 bg-white px-2 py-1 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100 cursor-pointer whitespace-nowrap"
+                  >
+                    {copy.selectAllShort}
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Subtle Swap / Click Hint */}
             {swapCellMeta ? (
@@ -3083,7 +3228,8 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
                   <Shuffle className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
                   <span>{copy.swapPrompt}</span>
                   <span className="text-indigo-700">
-                    {swapCellMeta.hall.name} · #{formatNum(swapCellMeta.deskNum)}
+                    {swapCellMeta.hall.name} · {copy.rowsLabel} {formatNum(swapCellMeta.row)} · {copy.colsLabel}{' '}
+                    {formatNum(swapCellMeta.column)} · #{formatNum(swapCellMeta.deskNum)}
                     {swapCellMeta.student ? ` (${swapCellMeta.student.fullName})` : ''}
                   </span>
                 </div>
@@ -3166,8 +3312,9 @@ export const StudentSeatingManager: React.FC<StudentSeatingManagerProps> = ({
             {/* Header */}
             <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
               <div>
-                <h2 className="text-sm font-bold text-slate-900">
-                  {modalCellMeta.hall.name} · {copy.deskWord} #{formatNum(modalCellMeta.deskNum)}
+                <h2 className="text-sm font-bold text-slate-900 tabular-nums">
+                  {modalCellMeta.hall.name} · {copy.rowsLabel} {formatNum(modalCellMeta.row)} · {copy.colsLabel}{' '}
+                  {formatNum(modalCellMeta.column)} · {copy.deskWord} #{formatNum(modalCellMeta.deskNum)}
                 </h2>
                 {modalCellMeta.student && (
                   <div className="text-xs text-slate-600 mt-0.5">

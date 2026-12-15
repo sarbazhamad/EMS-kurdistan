@@ -17,6 +17,7 @@ import {
   Printer,
   RefreshCw,
   RotateCcw,
+  Rows3,
   Search,
   Shuffle,
   Trash2,
@@ -24,6 +25,7 @@ import {
   UserPlus,
   Users,
   X,
+  ZoomIn,
 } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { createInitialProctoringState } from '../data/sampleData';
@@ -43,6 +45,7 @@ import {
 import { resolveFontStacks } from '../utils/fontRegistry';
 import { AnchoredLogo, LogoSizeControl } from './AnchoredLogo';
 import { FontPickerControl } from './FontPickerControl';
+import { FontSizeControl } from './FontSizeControl';
 
 const STORAGE_KEY = 'zend_proctoring_scheduler_v2';
 
@@ -59,6 +62,18 @@ export const ProctoringScheduler: React.FC = () => {
           return {
             ...parsed,
             paperSize: parsed.paperSize === 'A3' ? 'A3' : 'A4',
+            fontSize:
+              typeof parsed.fontSize === 'number' && Number.isFinite(parsed.fontSize)
+                ? Math.max(6, Math.min(28, parsed.fontSize))
+                : undefined,
+            rowPadding:
+              typeof parsed.rowPadding === 'number' && Number.isFinite(parsed.rowPadding)
+                ? Math.max(1, Math.min(28, parsed.rowPadding))
+                : undefined,
+            sheetScale:
+              typeof parsed.sheetScale === 'number' && Number.isFinite(parsed.sheetScale)
+                ? Math.max(50, Math.min(140, parsed.sheetScale))
+                : undefined,
           };
         }
       }
@@ -519,7 +534,7 @@ export const ProctoringScheduler: React.FC = () => {
   const isVerySparse = daysToRender.length <= 4 && hallCount <= 4;
   const isSparse = daysToRender.length <= 7 && hallCount <= 5;
 
-  const compactFontSizePx =
+  const autoFontSizePx =
     daysToRender.length > 12 || hallCount > 11 || rowSlots > 28
       ? isA3
         ? 9
@@ -540,6 +555,24 @@ export const ProctoringScheduler: React.FC = () => {
       ? 12.5
       : 11;
 
+  const hasCustomFontSize =
+    typeof state.fontSize === 'number' && Number.isFinite(state.fontSize);
+  const effectiveFontSizePx = hasCustomFontSize
+    ? Math.max(6, Math.min(28, state.fontSize as number))
+    : autoFontSizePx;
+  const headerFooterScale = hasCustomFontSize
+    ? Math.max(0.7, Math.min(1.85, effectiveFontSizePx / Math.max(8, autoFontSizePx)))
+    : 1;
+
+  const autoRowPaddingPx =
+    daysToRender.length > 9 || hallCount > 8 ? 3 : isSparse ? 9 : 6;
+  const hasCustomRowPadding =
+    typeof state.rowPadding === 'number' && Number.isFinite(state.rowPadding);
+  const effectiveRowPaddingPx = hasCustomRowPadding
+    ? Math.max(1, Math.min(28, state.rowPadding as number))
+    : autoRowPaddingPx;
+  const effectiveCellPadXPx = Math.max(3, Math.round(effectiveRowPaddingPx * 1.15));
+
   const dayColWidthPct =
     hallCount <= 2
       ? 24
@@ -552,11 +585,11 @@ export const ProctoringScheduler: React.FC = () => {
       : 10;
   const hallColWidthPct = (100 - dayColWidthPct) / hallCount;
 
-  const exportWidthPx =
+  const baseExportWidthPx =
     hallCount > 8
       ? Math.max(targetWidthPx, Math.min(isA3 ? 1960 : 1680, 120 + hallCount * (isA3 ? 115 : 98)))
       : targetWidthPx;
-  const estHallColWidthPx = Math.max(36, (exportWidthPx - 95) / hallCount);
+  const estHallColWidthPx = Math.max(36, (baseExportWidthPx - 95) / hallCount);
   const avgTeacherChars =
     state.teachers.length > 0
       ? Math.min(
@@ -568,17 +601,31 @@ export const ProctoringScheduler: React.FC = () => {
           )
         )
       : 16;
-  const charsPerLine = Math.max(6, Math.floor((estHallColWidthPx - 8) / (compactFontSizePx * 0.56)));
+  const charsPerLine = Math.max(6, Math.floor((estHallColWidthPx - 8) / (effectiveFontSizePx * 0.56)));
   const estLinesPerProctor = Math.max(1, Math.ceil(avgTeacherChars / charsPerLine));
   const estRowHeight =
-    state.proctorsPerHall * (estLinesPerProctor * compactFontSizePx * 1.32 + 4) + 14;
+    state.proctorsPerHall * (estLinesPerProctor * effectiveFontSizePx * 1.32 + 4) +
+    effectiveRowPaddingPx * 2 +
+    4;
   const estTotalHeight = 165 + daysToRender.length * estRowHeight;
   const heightZoom = targetHeightPx / estTotalHeight;
-  const widthZoom = targetWidthPx / exportWidthPx;
-  const printZoom = Math.max(
+  const widthZoom = targetWidthPx / baseExportWidthPx;
+  const autoPrintZoom = Math.max(
     0.35,
     Math.min(1, Number(Math.min(heightZoom, widthZoom).toFixed(3)))
   );
+  const hasCustomScale =
+    typeof state.sheetScale === 'number' && Number.isFinite(state.sheetScale);
+  const effectiveScalePct = hasCustomScale
+    ? Math.max(50, Math.min(140, Math.round(state.sheetScale as number)))
+    : 100;
+  const screenZoom = hasCustomScale ? effectiveScalePct / 100 : 1;
+  const printZoom = hasCustomScale
+    ? Math.max(0.35, Math.min(1.4, Number((effectiveScalePct / 100).toFixed(3))))
+    : autoPrintZoom;
+  const exportWidthPx = hasCustomScale
+    ? Math.round(baseExportWidthPx / Math.max(0.65, Math.min(1.4, effectiveScalePct / 100)))
+    : baseExportWidthPx;
   const needsMultiPageBreak = estTotalHeight * printZoom > targetHeightPx * 1.03;
 
   const fitProctoringSheet = useCallback(
@@ -764,7 +811,7 @@ export const ProctoringScheduler: React.FC = () => {
       }
       .proctoring-print-table {
         table-layout: fixed !important;
-        font-size: ${compactFontSizePx}px !important;
+        font-size: ${effectiveFontSizePx}px !important;
         height: ${needsMultiPageBreak ? 'auto' : '100%'} !important;
       }
       .proctoring-print-table tr {
@@ -774,7 +821,7 @@ export const ProctoringScheduler: React.FC = () => {
       .proctoring-print-table th,
       .proctoring-print-table td {
         min-width: 0 !important;
-        padding: ${daysToRender.length > 9 || hallCount > 8 ? '2.5px 3px' : isSparse ? '8px 8px' : '5px 6px'} !important;
+        padding: ${effectiveRowPaddingPx}px ${effectiveCellPadXPx}px !important;
         word-break: break-word;
       }
     }
@@ -1039,13 +1086,67 @@ export const ProctoringScheduler: React.FC = () => {
               </div>
             </div>
 
-            {/* Print & Export Font Selector */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+            {/* Print & Export Font + Size Controls (Text Size, Row/Cell Size, Sheet Zoom) */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-2.5">
               <FontPickerControl
                 variant="compact"
                 value={state.fontFamily ?? 'vazirmatn'}
                 onChange={(fontFamily) => setState((prev) => ({ ...prev, fontFamily }))}
               />
+              <div className="flex flex-wrap items-center gap-3">
+                <FontSizeControl
+                  variant="compact"
+                  min={6}
+                  max={28}
+                  step={0.5}
+                  value={effectiveFontSizePx}
+                  isAuto={!hasCustomFontSize}
+                  onChange={(fontSize) => setState((prev) => ({ ...prev, fontSize }))}
+                  onResetAuto={() => setState((prev) => ({ ...prev, fontSize: undefined }))}
+                />
+                <FontSizeControl
+                  variant="compact"
+                  icon={<Rows3 className="h-3.5 w-3.5 text-indigo-600 shrink-0" />}
+                  label={
+                    lang === 'ckb'
+                      ? 'قەبارەی خانەکان:'
+                      : lang === 'badini'
+                      ? 'قەبارێ خانان:'
+                      : lang === 'ar'
+                      ? 'حجم الخلايا:'
+                      : 'Row Size:'
+                  }
+                  min={1}
+                  max={28}
+                  step={1}
+                  unit="px"
+                  value={effectiveRowPaddingPx}
+                  isAuto={!hasCustomRowPadding}
+                  onChange={(rowPadding) => setState((prev) => ({ ...prev, rowPadding }))}
+                  onResetAuto={() => setState((prev) => ({ ...prev, rowPadding: undefined }))}
+                />
+                <FontSizeControl
+                  variant="compact"
+                  icon={<ZoomIn className="h-3.5 w-3.5 text-indigo-600 shrink-0" />}
+                  label={
+                    lang === 'ckb'
+                      ? 'قەبارەی خشتە:'
+                      : lang === 'badini'
+                      ? 'قەبارێ خشتەیی:'
+                      : lang === 'ar'
+                      ? 'حجم الجدول:'
+                      : 'Table Scale:'
+                  }
+                  min={50}
+                  max={140}
+                  step={5}
+                  unit="%"
+                  value={effectiveScalePct}
+                  isAuto={!hasCustomScale}
+                  onChange={(sheetScale) => setState((prev) => ({ ...prev, sheetScale }))}
+                  onResetAuto={() => setState((prev) => ({ ...prev, sheetScale: undefined }))}
+                />
+              </div>
             </div>
 
             {/* Per-Day Print & Export Selector */}
@@ -1165,21 +1266,25 @@ export const ProctoringScheduler: React.FC = () => {
 
           {/* Printable Formal A4 / A3 Sheet */}
           <div
-            ref={sheetRef}
-            dir={dir}
-            style={{
-              ...(isExporting
-                ? {
-                    width: `${exportWidthPx}px`,
-                    padding: '14px 18px',
-                  }
-                : {}),
-              fontFamily: bodyFont,
-            }}
-            className={`print-only-sheet proctoring-sheet-root overflow-hidden print:overflow-visible export-overflow-visible rounded-xl border border-slate-200 bg-white shadow-sm ${
-              isExporting ? 'export-capture-mode' : 'p-5 sm:p-8'
-            }`}
+            style={!isExporting && hasCustomScale ? { zoom: screenZoom } : undefined}
+            className="print-reset-scale"
           >
+            <div
+              ref={sheetRef}
+              dir={dir}
+              style={{
+                ...(isExporting
+                  ? {
+                      width: `${exportWidthPx}px`,
+                      padding: '14px 18px',
+                    }
+                  : {}),
+                fontFamily: bodyFont,
+              }}
+              className={`print-only-sheet proctoring-sheet-root overflow-hidden print:overflow-visible export-overflow-visible rounded-xl border border-slate-200 bg-white shadow-sm ${
+                isExporting ? 'export-capture-mode' : 'p-5 sm:p-8'
+              }`}
+            >
             {/* Official Header */}
             <div className={`relative overflow-visible border-b-2 border-[#0f1e38] ${isExporting ? 'pb-3 mb-3' : 'pb-4 mb-5 print:pb-2.5 print:mb-3'}`}>
               {(() => {
@@ -1202,11 +1307,23 @@ export const ProctoringScheduler: React.FC = () => {
                     <div className="flex items-center gap-3">
                       {hasLogo && (logoPos === 'right' || logoPos === 'both') && renderProctorLogo()}
                       <div className="relative z-[2] space-y-0.5">
-                        <p className="text-sm font-semibold text-slate-700 print:text-xs">
+                        <p
+                          style={
+                            hasCustomFontSize
+                              ? { fontSize: `${Math.round(13 * headerFooterScale * 10) / 10}px` }
+                              : undefined
+                          }
+                          className="text-sm font-semibold text-slate-700 print:text-xs"
+                        >
                           {localizeText(state.header.directorate) || t.proctoring.printSection.directorateFallback}
                         </p>
                         <h2
-                          style={{ fontFamily: headingFont }}
+                          style={{
+                            fontFamily: headingFont,
+                            ...(hasCustomFontSize
+                              ? { fontSize: `${Math.round(21 * headerFooterScale * 10) / 10}px` }
+                              : {}),
+                          }}
                           className="text-xl sm:text-2xl font-bold text-[#0f1e38] print:text-lg"
                         >
                           {localizeText(state.header.schoolName) || t.proctoring.printSection.schoolFallback}
@@ -1220,12 +1337,24 @@ export const ProctoringScheduler: React.FC = () => {
                       )}
                       <div className="relative z-[2]">
                         <h1
-                          style={{ fontFamily: headingFont }}
+                          style={{
+                            fontFamily: headingFont,
+                            ...(hasCustomFontSize
+                              ? { fontSize: `${Math.round(19 * headerFooterScale * 10) / 10}px` }
+                              : {}),
+                          }}
                           className="text-lg sm:text-xl font-bold text-[#0f1e38] print:text-base"
                         >
                           {localizeText(state.header.examType)}
                         </h1>
-                        <p className="text-xs sm:text-sm font-semibold text-amber-700 mt-0.5 print:text-xs">
+                        <p
+                          style={
+                            hasCustomFontSize
+                              ? { fontSize: `${Math.round(13 * headerFooterScale * 10) / 10}px` }
+                              : undefined
+                          }
+                          className="text-xs sm:text-sm font-semibold text-amber-700 mt-0.5 print:text-xs"
+                        >
                           {selectedDayObj ? (
                             <>
                               {t.proctoring.printSection.singleDayBadgePrefix}{' '}
@@ -1242,7 +1371,14 @@ export const ProctoringScheduler: React.FC = () => {
                     </div>
 
                     <div className="flex items-center gap-3">
-                      <div className="relative z-[2] text-center sm:text-end space-y-0.5 text-xs sm:text-sm text-slate-700 print:text-xs">
+                      <div
+                        style={
+                          hasCustomFontSize
+                            ? { fontSize: `${Math.round(13 * headerFooterScale * 10) / 10}px` }
+                            : undefined
+                        }
+                        className="relative z-[2] text-center sm:text-end space-y-0.5 text-xs sm:text-sm text-slate-700 print:text-xs"
+                      >
                         <p>
                           {t.proctoring.printSection.academicYearPrefix}{' '}
                           <strong className="text-slate-900 tabular-nums">
@@ -1269,16 +1405,17 @@ export const ProctoringScheduler: React.FC = () => {
             {/* Proctoring Matrix Table */}
             <div className="proctoring-table-wrap export-overflow-visible overflow-x-auto print:overflow-visible">
               <table
-                className="proctoring-print-table w-full border-collapse text-xs sm:text-sm"
+                className="proctoring-print-table w-full border-collapse"
                 style={
                   isExporting
                     ? {
                         tableLayout: 'fixed',
-                        fontSize: `${compactFontSizePx}px`,
+                        fontSize: `${effectiveFontSizePx}px`,
                         height: needsMultiPageBreak ? 'auto' : '100%',
                       }
                     : {
                         tableLayout: 'fixed',
+                        fontSize: `${effectiveFontSizePx}px`,
                       }
                 }
               >
@@ -1290,19 +1427,26 @@ export const ProctoringScheduler: React.FC = () => {
                 </colgroup>
                 <thead>
                   <tr className="bg-[#0f1e38] text-white">
-                    <th className="border border-slate-300 px-2.5 py-2 text-center font-semibold whitespace-nowrap">
+                    <th
+                      style={{ padding: `${effectiveRowPaddingPx}px ${effectiveCellPadXPx}px` }}
+                      className="border border-slate-300 text-center font-semibold whitespace-nowrap"
+                    >
                       {t.proctoring.printSection.dayCol} &amp; {t.proctoring.printSection.dateCol}
                     </th>
                     {state.halls.map((hall) => (
                       <th
                         key={hall.id}
-                        className={`border border-slate-300 px-2 py-2 text-center font-semibold ${
+                        style={{ padding: `${effectiveRowPaddingPx}px ${effectiveCellPadXPx}px` }}
+                        className={`border border-slate-300 text-center font-semibold ${
                           isExporting ? 'min-w-0 break-words' : 'min-w-[110px] print:min-w-0'
                         }`}
                       >
                         <div>{localizeText(hall.name)}</div>
                         {hall.grades && hall.grades.length > 0 && (
-                          <div className="mt-0.5 text-[10px] font-normal text-amber-200 leading-tight">
+                          <div
+                            style={{ fontSize: `${Math.max(7, Math.round((effectiveFontSizePx - 2) * 10) / 10)}px` }}
+                            className="mt-0.5 font-normal text-amber-200 leading-tight"
+                          >
                             {hall.grades.join(' · ')}
                           </div>
                         )}
@@ -1329,18 +1473,23 @@ export const ProctoringScheduler: React.FC = () => {
                         className={dayIdx % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'}
                       >
                         <td
-                          className={`border border-slate-300 text-center align-middle whitespace-nowrap ${
-                            isExporting ? 'px-2 py-1.5' : 'px-3 py-2.5 print:px-1.5 print:py-1'
-                          }`}
+                          style={{ padding: `${effectiveRowPaddingPx}px ${effectiveCellPadXPx}px` }}
+                          className="border border-slate-300 text-center align-middle whitespace-nowrap"
                         >
                           <div className="font-bold text-slate-900">{displayDayTitle}</div>
                           {day.date && (
-                            <div className="text-[11px] text-slate-500 tabular-nums mt-0.5 print:text-[9.5px]">
+                            <div
+                              style={{ fontSize: `${Math.max(7.5, Math.round((effectiveFontSizePx - 1.5) * 10) / 10)}px` }}
+                              className="text-slate-500 tabular-nums mt-0.5"
+                            >
                               {formatKurdishDate(day.date, lang)}
                             </div>
                           )}
                           {day.subjectNote && (
-                            <div className="text-[11px] text-amber-800 mt-0.5 print:text-[9.5px]">
+                            <div
+                              style={{ fontSize: `${Math.max(7.5, Math.round((effectiveFontSizePx - 1.5) * 10) / 10)}px` }}
+                              className="text-amber-800 mt-0.5"
+                            >
                               {localizeText(day.subjectNote)}
                             </div>
                           )}
@@ -1374,9 +1523,8 @@ export const ProctoringScheduler: React.FC = () => {
                           return (
                             <td
                               key={hall.id}
-                              className={`border border-slate-300 align-middle ${
-                                isExporting ? 'p-1' : 'p-1.5 print:p-0.5'
-                              }`}
+                              style={{ padding: `${effectiveRowPaddingPx}px ${effectiveCellPadXPx}px` }}
+                              className="border border-slate-300 align-middle"
                             >
                               <div className="flex flex-col gap-1 print:gap-0.5">
                                 {Array.from({ length: state.proctorsPerHall }).map((_, slotIdx) => {
@@ -1417,7 +1565,8 @@ export const ProctoringScheduler: React.FC = () => {
                                               )
                                             }
                                             title={slotConflicts?.join(' | ') ?? ''}
-                                            className="w-full bg-transparent text-xs font-medium focus:outline-none cursor-pointer truncate"
+                                            style={{ fontSize: `${effectiveFontSizePx}px` }}
+                                            className="w-full bg-transparent font-medium focus:outline-none cursor-pointer truncate"
                                           >
                                             <option value="">
                                               {t.proctoring.printSection.unassignedSlot}
@@ -1455,8 +1604,9 @@ export const ProctoringScheduler: React.FC = () => {
 
                                       {/* Clean Text for Print & PNG/PDF Export */}
                                       <div
+                                        style={{ fontSize: `${effectiveFontSizePx}px` }}
                                         className={`export-show-block hidden print:block text-center font-medium leading-snug ${
-                                          isExporting ? 'py-0.5' : 'text-xs py-0.5 print:text-inherit print:py-0'
+                                          isExporting ? 'py-0.5' : 'py-0.5 print:text-inherit print:py-0'
                                         } ${slotIdx > 0 ? 'border-t border-slate-200 pt-0.5' : ''}`}
                                       >
                                         {selectedTeacher ? selectedTeacher.name : '—'}
@@ -1476,22 +1626,35 @@ export const ProctoringScheduler: React.FC = () => {
             </div>
 
             {/* Footer & Principal Signature */}
-            <div className={`flex flex-col sm:flex-row items-start sm:items-end justify-between gap-3 border-t border-slate-200 text-xs sm:text-sm print:text-xs ${
-              isExporting ? 'mt-3 pt-2.5' : 'mt-5 pt-4 print:mt-3 print:pt-2'
-            }`}>
+            <div
+              style={
+                hasCustomFontSize
+                  ? { fontSize: `${Math.round(13 * headerFooterScale * 10) / 10}px` }
+                  : undefined
+              }
+              className={`flex flex-col sm:flex-row items-start sm:items-end justify-between gap-3 border-t border-slate-200 text-xs sm:text-sm print:text-xs ${
+                isExporting ? 'mt-3 pt-2.5' : 'mt-5 pt-4 print:mt-3 print:pt-2'
+              }`}
+            >
               <p className="text-slate-600 max-w-xl leading-relaxed">
                 {localizeText(state.header.footerNote)}
               </p>
               <div className="text-center min-w-[180px] self-end">
                 <p className="font-semibold text-slate-800">{t.proctoring.printSection.principalSignature}</p>
                 <p
-                  style={{ fontFamily: headingFont }}
+                  style={{
+                    fontFamily: headingFont,
+                    ...(hasCustomFontSize
+                      ? { fontSize: `${Math.round(15.5 * headerFooterScale * 10) / 10}px` }
+                      : {}),
+                  }}
                   className="mt-1 font-bold text-[#0f1e38] text-base print:text-sm"
                 >
                   {localizeText(state.header.principalName)}
                 </p>
               </div>
             </div>
+          </div>
           </div>
         </div>
       )}

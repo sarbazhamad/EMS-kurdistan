@@ -12,13 +12,75 @@ import {
   HallStageBreakdown,
   SeatingColorSettings,
   SeatingDistributionMode,
+  SeatingDoorPosition,
   SeatingHall,
+  SeatingHallScopeMode,
   SeatingHeaderConfig,
   SeatingPlacements,
   SeatingStudent,
   StudentSeatingState,
 } from '../types/studentSeating';
 import { getPresetFormPalette } from './examFormsData';
+
+/**
+ * Computes physical Row and Column numbers where Row 1 & Column 1 start at the hall's door side.
+ * The Board & Door sit at the bottom edge of the hall grid (`rIdx = rows - 1`).
+ */
+export function getDoorRelativeRowCol(
+  slotIndex: number,
+  rows: number,
+  columns: number,
+  doorPosition: SeatingDoorPosition = 'right',
+  isRtl = true
+): { row: number; column: number } {
+  const safeRows = Math.max(1, rows);
+  const safeCols = Math.max(1, columns);
+  const clampedSlot = Math.max(0, Math.min(safeRows * safeCols - 1, slotIndex));
+  const rIdx = Math.floor(clampedSlot / safeCols);
+  const cIdx = clampedSlot % safeCols;
+
+  // Door & Board are at the bottom -> Row 1 is closest to door (bottom row), counting upward
+  const row = safeRows - rIdx;
+
+  // Column 1 starts on the door side:
+  // - In RTL (ckb/badini/ar): cIdx 0 is visual RIGHT, cIdx (cols-1) is visual LEFT.
+  // - In LTR (en): cIdx 0 is visual LEFT, cIdx (cols-1) is visual RIGHT.
+  let column = cIdx + 1;
+  if (isRtl) {
+    column = doorPosition === 'left' ? safeCols - cIdx : cIdx + 1;
+  } else {
+    column = doorPosition === 'right' ? safeCols - cIdx : cIdx + 1;
+  }
+
+  return { row, column };
+}
+
+export function resolveSeatingHallScope(
+  state: Pick<StudentSeatingState, 'hallSelectionMode' | 'printAllHalls'>
+): SeatingHallScopeMode {
+  if (
+    state.hallSelectionMode === 'single' ||
+    state.hallSelectionMode === 'selected' ||
+    state.hallSelectionMode === 'all'
+  ) {
+    return state.hallSelectionMode;
+  }
+  return state.printAllHalls ? 'all' : 'single';
+}
+
+export function resolveSelectedHalls(state: StudentSeatingState): SeatingHall[] {
+  const mode = resolveSeatingHallScope(state);
+  if (mode === 'all') {
+    return state.halls;
+  }
+  if (mode === 'selected') {
+    const pickedSet = new Set(state.selectedHallIds ?? []);
+    const matched = state.halls.filter((h) => pickedSet.has(h.id));
+    if (matched.length > 0) return matched;
+  }
+  const active = state.halls.filter((h) => h.id === state.activeHallId);
+  return active.length > 0 ? active : state.halls.slice(0, 1);
+}
 
 export function makePlacementKey(hallId: string, slotIndex: number): string {
   return `${hallId}::${slotIndex}`;
@@ -322,6 +384,8 @@ export function createInitialStudentSeatingState(
     placements: {},
     activeHallId: halls[0].id,
     printAllHalls: true,
+    hallSelectionMode: 'all',
+    selectedHallIds: halls.map((h) => h.id),
     avoidSameGradeAdjacent: true,
     continuousDeskNumbering: false,
     colorByGrade: true,
@@ -433,6 +497,22 @@ export function normalizeStudentSeatingState(
     ? (obj.activeHallId as string)
     : halls[0].id;
 
+  const validHallIds = new Set(halls.map((h) => h.id));
+  const rawSelectedIds = Array.isArray(obj.selectedHallIds)
+    ? obj.selectedHallIds.filter((id): id is string => typeof id === 'string' && validHallIds.has(id))
+    : [];
+  const printAllHalls = typeof obj.printAllHalls === 'boolean' ? obj.printAllHalls : true;
+  const hallSelectionMode: SeatingHallScopeMode =
+    obj.hallSelectionMode === 'single' ||
+    obj.hallSelectionMode === 'selected' ||
+    obj.hallSelectionMode === 'all'
+      ? obj.hallSelectionMode
+      : printAllHalls
+      ? 'all'
+      : 'single';
+  const selectedHallIds =
+    rawSelectedIds.length > 0 ? Array.from(new Set(rawSelectedIds)) : [activeHallId];
+
   const theme: ExamFormPrintTheme = obj.printTheme ?? 'navy-gold';
 
   return {
@@ -440,7 +520,9 @@ export function normalizeStudentSeatingState(
     halls,
     placements,
     activeHallId,
-    printAllHalls: typeof obj.printAllHalls === 'boolean' ? obj.printAllHalls : true,
+    printAllHalls: hallSelectionMode === 'all',
+    hallSelectionMode,
+    selectedHallIds,
     avoidSameGradeAdjacent:
       typeof obj.avoidSameGradeAdjacent === 'boolean' ? obj.avoidSameGradeAdjacent : true,
     continuousDeskNumbering:
@@ -449,7 +531,7 @@ export function normalizeStudentSeatingState(
     printTheme: theme,
     paperSize: obj.paperSize === 'a3' ? 'a3' : 'a4',
     orientation: obj.orientation === 'portrait' ? 'portrait' : 'landscape',
-    fontSize: Math.max(9, Math.min(20, Number(obj.fontSize) || 11.5)),
+    fontSize: Math.max(8, Math.min(22, Number(obj.fontSize) || 11.5)),
     fontFamily: obj.fontFamily,
     cellPadding: Math.max(4, Math.min(18, Number(obj.cellPadding) || 8)),
     header: {
@@ -794,13 +876,16 @@ export function exportStudentSeatingCsv(
   const escapeCsv = (val: string) => `"${(val ?? '').replace(/"/g, '""')}"`;
   const rows: string[][] = [];
 
+  const selectedHallIdSet = new Set(resolveSelectedHalls(state).map((h) => h.id));
   let globalDesk = 0;
   for (const hall of state.halls) {
     const cap = Math.max(1, hall.rows) * Math.max(1, hall.columns);
     const disabledSet = getHallDisabledSet(hall);
+    const includeHall = selectedHallIdSet.has(hall.id);
     for (let i = 0; i < cap; i += 1) {
       if (disabledSet.has(i)) continue;
       globalDesk += 1;
+      if (!includeHall) continue;
       const stuId = state.placements[makePlacementKey(hall.id, i)];
       if (!stuId) continue;
       const stu = studentMap.get(stuId);
@@ -867,11 +952,16 @@ export function exportStudentSeatingExcel(
   };
   const l = labels[lang];
 
+  const selectedHallIdSet = new Set(resolveSelectedHalls(state).map((h) => h.id));
   let globalOffset = 0;
   const hallBlocks = state.halls
     .map((hall) => {
       const rows = Math.max(1, hall.rows);
       const cols = Math.max(1, hall.columns);
+      const hallStartOffset = globalOffset;
+      globalOffset += rows * cols;
+      if (!selectedHallIdSet.has(hall.id)) return '';
+
       const disabledSet = getHallDisabledSet(hall);
       const summary = computeHallSummary(hall, state.placements, studentMap);
 
@@ -884,7 +974,7 @@ export function exportStudentSeatingExcel(
             cellsHtml += `<td style="border:0;padding:8px;background:#ffffff;"></td>`;
             continue;
           }
-          const deskNum = state.continuousDeskNumbering ? globalOffset + idx + 1 : idx + 1;
+          const deskNum = state.continuousDeskNumbering ? hallStartOffset + idx + 1 : idx + 1;
           const stuId = state.placements[makePlacementKey(hall.id, idx)];
           const stu = stuId ? studentMap.get(stuId) : undefined;
           cellsHtml += `<td style="border:1px solid #cbd5e1;padding:8px;text-align:center;vertical-align:middle;background:${
@@ -908,7 +998,6 @@ export function exportStudentSeatingExcel(
         gridRowsHtml += `<tr>${cellsHtml}</tr>`;
       }
 
-      globalOffset += rows * cols;
       const stageStr = summary.stageBreakdown
         .map((st) => `${st.grade}: ${formatDigits(st.count, lang)}`)
         .join(' · ');
@@ -931,6 +1020,7 @@ export function exportStudentSeatingExcel(
         </table>
       `;
     })
+    .filter(Boolean)
     .join('');
 
   const html = `

@@ -56,6 +56,7 @@ import {
 } from '../utils/exportHelpers';
 import { ExamScheduleSheet } from './ExamScheduleSheet';
 import { FontPickerControl } from './FontPickerControl';
+import { FontSizeControl } from './FontSizeControl';
 import { LogoSizeControl } from './AnchoredLogo';
 
 const STORAGE_KEY = 'zend_exam_schedule_builder_v1';
@@ -888,7 +889,7 @@ export const ExamScheduleBuilder: React.FC = () => {
   const handleAutoFitPage = () => {
     setState((prev) => ({
       ...prev,
-      fontSize: Math.max(10.5, Number((prev.fontSize - 1).toFixed(1))),
+      fontSize: Math.max(8.5, Number((prev.fontSize - 1).toFixed(1))),
       rowPadding: Math.max(5, prev.rowPadding - 2),
     }));
     showToast(c.autoFitApplied);
@@ -2191,23 +2192,15 @@ export const ExamScheduleBuilder: React.FC = () => {
                   </div>
                 </div>
 
-                <div>
-                  <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1">
-                    <span>{t.examSchedule.design.fontSize}</span>
-                    <span className="tabular-nums">{formatNum(state.fontSize)}px</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={10}
-                    max={16}
-                    step={0.5}
-                    value={state.fontSize}
-                    onChange={(e) =>
-                      setState((prev) => ({ ...prev, fontSize: Number(e.target.value) }))
-                    }
-                    className="w-full accent-[#0f1e38]"
-                  />
-                </div>
+                <FontSizeControl
+                  variant="panel"
+                  label={t.examSchedule.design.fontSize}
+                  min={8}
+                  max={22}
+                  step={0.5}
+                  value={state.fontSize}
+                  onChange={(fontSize) => setState((prev) => ({ ...prev, fontSize }))}
+                />
 
                 <div>
                   <div className="flex justify-between text-xs font-semibold text-slate-700 mb-1">
@@ -2253,12 +2246,20 @@ export const ExamScheduleBuilder: React.FC = () => {
             </div>
           )}
 
-          <div className="no-print mb-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-xs">
+          <div className="no-print mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-xs">
             <FontPickerControl
               variant="compact"
               label={c.fontFamilyLabel}
               value={currentDesign.fontFamily}
               onChange={(fontFamily) => updateDesign({ fontFamily })}
+            />
+            <FontSizeControl
+              variant="compact"
+              min={8}
+              max={22}
+              step={0.5}
+              value={state.fontSize}
+              onChange={(fontSize) => setState((prev) => ({ ...prev, fontSize }))}
             />
           </div>
 

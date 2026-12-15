@@ -1660,6 +1660,10 @@ export function normalizeExamFormsState(
     ...base,
     ...raw,
     activeForm: safeActiveForm,
+    fontSize:
+      typeof raw.fontSize === 'number' && Number.isFinite(raw.fontSize)
+        ? Math.max(8, Math.min(20, raw.fontSize))
+        : base.fontSize,
     header: {
       ...base.header,
       ...(raw.header || {}),
@@ -1777,12 +1781,56 @@ export function normalizeExamFormsState(
         ? rawAbsenceRows.map((r) => fillMissingScheduleDate(r))
         : rawAbsenceRows;
 
+      const rawSelectedAbsIds = Array.isArray(raw.absences?.selectedPageIds)
+        ? raw.absences.selectedPageIds.filter((id) =>
+            migratedAbsencePages.some((p) => p.id === id)
+          )
+        : [];
+      const absPrintAll = Boolean(raw.absences?.printAllPages);
+      const absScopeMode: 'single' | 'selected' | 'all' =
+        raw.absences?.pageScopeMode === 'single' ||
+        raw.absences?.pageScopeMode === 'selected' ||
+        raw.absences?.pageScopeMode === 'all'
+          ? raw.absences.pageScopeMode
+          : absPrintAll
+          ? 'all'
+          : 'single';
+      const absSelectedIds =
+        rawSelectedAbsIds.length > 0
+          ? Array.from(new Set(rawSelectedAbsIds))
+          : activeAbsencePageId
+          ? [activeAbsencePageId]
+          : [];
+
+      const rawSelectedDailyIds = Array.isArray(raw.dailyHandover?.selectedPageIds)
+        ? raw.dailyHandover.selectedPageIds.filter((id) =>
+            validPages.some((p) => p.id === id)
+          )
+        : [];
+      const dailyPrintAll = Boolean(raw.dailyHandover?.printAllPages);
+      const dailyScopeMode: 'single' | 'selected' | 'all' =
+        raw.dailyHandover?.pageScopeMode === 'single' ||
+        raw.dailyHandover?.pageScopeMode === 'selected' ||
+        raw.dailyHandover?.pageScopeMode === 'all'
+          ? raw.dailyHandover.pageScopeMode
+          : dailyPrintAll
+          ? 'all'
+          : 'single';
+      const dailySelectedIds =
+        rawSelectedDailyIds.length > 0
+          ? Array.from(new Set(rawSelectedDailyIds))
+          : activePageId
+          ? [activePageId]
+          : [];
+
       return {
         ...base.absences,
         ...(raw.absences || {}),
         hallGrades: mergedHallGrades,
         activePageId: activeAbsencePageId,
-        printAllPages: Boolean(raw.absences?.printAllPages),
+        printAllPages: absScopeMode === 'all',
+        pageScopeMode: absScopeMode,
+        selectedPageIds: absSelectedIds,
         combineAllHallsOnOnePage: Boolean(raw.absences?.combineAllHallsOnOnePage),
         mirrorFromFirstHall: raw.absences?.mirrorFromFirstHall ?? true,
         noAutoDateMigrated: true,
@@ -1795,6 +1843,30 @@ export function normalizeExamFormsState(
       ...base.dailyHandover,
       ...(raw.dailyHandover || {}),
       activePageId,
+      printAllPages:
+        raw.dailyHandover?.pageScopeMode === 'all' ||
+        (!raw.dailyHandover?.pageScopeMode && Boolean(raw.dailyHandover?.printAllPages)),
+      pageScopeMode:
+        raw.dailyHandover?.pageScopeMode === 'single' ||
+        raw.dailyHandover?.pageScopeMode === 'selected' ||
+        raw.dailyHandover?.pageScopeMode === 'all'
+          ? raw.dailyHandover.pageScopeMode
+          : Boolean(raw.dailyHandover?.printAllPages)
+          ? 'all'
+          : 'single',
+      selectedPageIds:
+        Array.isArray(raw.dailyHandover?.selectedPageIds) &&
+        raw.dailyHandover.selectedPageIds.some((id) => validPages.some((p) => p.id === id))
+          ? Array.from(
+              new Set(
+                raw.dailyHandover.selectedPageIds.filter((id) =>
+                  validPages.some((p) => p.id === id)
+                )
+              )
+            )
+          : activePageId
+          ? [activePageId]
+          : [],
       pages: validPages,
     },
     questions: {
@@ -1808,3 +1880,38 @@ export function normalizeExamFormsState(
     },
   };
 }
+
+export function resolveExamFormPageScopeMode(section: {
+  printAllPages: boolean;
+  pageScopeMode?: 'single' | 'selected' | 'all';
+}): 'single' | 'selected' | 'all' {
+  if (
+    section.pageScopeMode === 'single' ||
+    section.pageScopeMode === 'selected' ||
+    section.pageScopeMode === 'all'
+  ) {
+    return section.pageScopeMode;
+  }
+  return section.printAllPages ? 'all' : 'single';
+}
+
+export function resolveSelectedSectionPages<T extends { id: string }>(section: {
+  pages: T[];
+  activePageId: string;
+  printAllPages: boolean;
+  pageScopeMode?: 'single' | 'selected' | 'all';
+  selectedPageIds?: string[];
+}): T[] {
+  const pages = section.pages ?? [];
+  if (pages.length === 0) return [];
+  const mode = resolveExamFormPageScopeMode(section);
+  if (mode === 'all') return pages;
+  if (mode === 'selected') {
+    const pickedSet = new Set(section.selectedPageIds ?? []);
+    const matched = pages.filter((p) => pickedSet.has(p.id));
+    if (matched.length > 0) return matched;
+  }
+  const active = pages.find((p) => p.id === section.activePageId) ?? pages[0];
+  return active ? [active] : [];
+}
+
