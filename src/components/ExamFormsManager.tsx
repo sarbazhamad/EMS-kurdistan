@@ -75,6 +75,7 @@ import {
   SectorAbsencePage,
   SectorAbsenceRow,
 } from '../types/examForms';
+import { ExamScheduleState } from '../types/examSchedule';
 import { ProctoringState } from '../types/proctoring';
 import {
   exportElementAsPdf,
@@ -1111,7 +1112,11 @@ export const ExamFormsManager: React.FC = () => {
     setTimeout(() => setToastMsg(null), 3000);
   };
 
-  const applyLiveProctorsToDailyPages = (proc: ProctoringState) => {
+  const applyLiveProctorsToDailyPages = (
+    proc: ProctoringState,
+    exam?: ExamScheduleState
+  ) => {
+    const examData = exam ?? loadSavedExamScheduleForForms(lang);
     const teacherNameSet = new Set(proc.teachers.map((t) => t.name.trim()).filter(Boolean));
     setState((prev) => {
       let changed = false;
@@ -1123,7 +1128,9 @@ export const ExamFormsManager: React.FC = () => {
             page.date,
             page.dayName,
             pIdx,
-            row.sector
+            row.sector,
+            '\n',
+            examData
           );
           if (!resolved) return row;
           const currentTrimmed = row.proctorNameAndSignGive.trim();
@@ -1145,6 +1152,70 @@ export const ExamFormsManager: React.FC = () => {
       return {
         ...prev,
         dailyHandover: { ...prev.dailyHandover, pages: nextPages },
+      };
+    });
+  };
+
+  const applyLiveProctorsToAbsencePages = (
+    proc: ProctoringState,
+    exam?: ExamScheduleState
+  ) => {
+    const examData = exam ?? loadSavedExamScheduleForForms(lang);
+    const teacherNameSet = new Set(proc.teachers.map((t) => t.name.trim()).filter(Boolean));
+    setState((prev) => {
+      let changed = false;
+      const nextPages = prev.absences.pages.map((page) => {
+        const pageHall = page.sectorOrHall.trim();
+        let pageChanged = false;
+        const nextRows = page.rows.map((row) => {
+          const effectiveHall = pageHall || row.sectorOrHall.trim();
+          const alignedHall =
+            pageHall && row.sectorOrHall.trim() !== pageHall ? pageHall : row.sectorOrHall;
+          if (alignedHall !== row.sectorOrHall) {
+            pageChanged = true;
+          }
+          if (!effectiveHall || !row.examDate.trim()) {
+            return alignedHall !== row.sectorOrHall
+              ? { ...row, sectorOrHall: alignedHall }
+              : row;
+          }
+          const resolved = resolveProctorsForSectorAndDate(
+            proc,
+            row.examDate,
+            effectiveHall,
+            ' / ',
+            examData
+          );
+          const currentTrimmed = row.sectorProctor.trim();
+          if (resolved) {
+            if (currentTrimmed !== resolved) {
+              pageChanged = true;
+              return { ...row, sectorOrHall: alignedHall, sectorProctor: resolved };
+            }
+          } else if (currentTrimmed) {
+            const currentParts = currentTrimmed
+              .split(/\n|\s*\/\s*/)
+              .map((s) => s.trim())
+              .filter(Boolean);
+            if (currentParts.length > 0 && currentParts.every((p) => teacherNameSet.has(p))) {
+              pageChanged = true;
+              return { ...row, sectorOrHall: alignedHall, sectorProctor: '' };
+            }
+          }
+          return alignedHall !== row.sectorOrHall
+            ? { ...row, sectorOrHall: alignedHall }
+            : row;
+        });
+        if (pageChanged) {
+          changed = true;
+          return { ...page, rows: nextRows };
+        }
+        return page;
+      });
+      if (!changed) return prev;
+      return {
+        ...prev,
+        absences: { ...prev.absences, pages: nextPages },
       };
     });
   };
@@ -1225,7 +1296,7 @@ export const ExamFormsManager: React.FC = () => {
     const exam = loadSavedExamScheduleForForms(lang);
     setProctoringSource(proc);
     setExamCatalog(extractExamScheduleCatalog(lang));
-    applyLiveProctorsToDailyPages(proc);
+    applyLiveProctorsToDailyPages(proc, exam);
     syncHallGradesFromProctoring(proc);
     setState((prev) => {
       let changed = false;
@@ -1236,11 +1307,10 @@ export const ExamFormsManager: React.FC = () => {
           const resolvedDate = resolveDateForSubjectAndGrade(exam, r.subject, r.gradeSection);
           if (!resolvedDate) return r;
           changed = true;
-          const hallName = r.sectorOrHall.trim() || p.sectorOrHall;
-          const resolvedProctor =
-            !r.sectorProctor.trim() && hallName
-              ? resolveProctorsForSectorAndDate(proc, resolvedDate, hallName)
-              : '';
+          const hallName = p.sectorOrHall.trim() || r.sectorOrHall.trim();
+          const resolvedProctor = hallName
+            ? resolveProctorsForSectorAndDate(proc, resolvedDate, hallName, ' / ', exam)
+            : '';
           return {
             ...r,
             examDate: resolvedDate,
@@ -1254,6 +1324,7 @@ export const ExamFormsManager: React.FC = () => {
         absences: { ...prev.absences, pages: nextPages },
       };
     });
+    applyLiveProctorsToAbsencePages(proc, exam);
     if (notify) {
       showToast(uiCopy.toasts.schedulesRefreshed);
     }
@@ -1262,10 +1333,12 @@ export const ExamFormsManager: React.FC = () => {
   useEffect(() => {
     const refresh = () => {
       const proc = loadSavedProctoringForForms(lang);
+      const exam = loadSavedExamScheduleForForms(lang);
       setProctoringSource(proc);
       setExamCatalog(extractExamScheduleCatalog(lang));
-      applyLiveProctorsToDailyPages(proc);
+      applyLiveProctorsToDailyPages(proc, exam);
       syncHallGradesFromProctoring(proc);
+      applyLiveProctorsToAbsencePages(proc, exam);
     };
     refresh();
     window.addEventListener('focus', refresh);
@@ -2091,6 +2164,7 @@ export const ExamFormsManager: React.FC = () => {
       nextHallGrades[firstKey] ??
       getGradesForHall(firstPage.sectorOrHall, nextHallGrades, proc);
 
+    const examForMirror = loadSavedExamScheduleForForms(lang);
     const nextPages = pages.map((page, idx) => {
       if (idx === 0) return page;
       if (options?.targetPageId && page.id !== options.targetPageId) return page;
@@ -2120,7 +2194,13 @@ export const ExamFormsManager: React.FC = () => {
             : undefined);
 
         const resolvedProctor = tplRow.examDate.trim()
-          ? resolveProctorsForSectorAndDate(proc, tplRow.examDate, targetHall)
+          ? resolveProctorsForSectorAndDate(
+              proc,
+              tplRow.examDate,
+              targetHall,
+              ' / ',
+              examForMirror
+            )
           : '';
 
         return {
@@ -2252,7 +2332,7 @@ export const ExamFormsManager: React.FC = () => {
             examDate: tplRow.examDate,
             absenceReason: '',
             sectorProctor: tplRow.examDate.trim()
-              ? resolveProctorsForSectorAndDate(proc, tplRow.examDate, hallName)
+              ? resolveProctorsForSectorAndDate(proc, tplRow.examDate, hallName, ' / ', exam)
               : '',
             signature: '',
           }))
@@ -2390,6 +2470,9 @@ export const ExamFormsManager: React.FC = () => {
   const quickFillAbsenceRow = (pageId: string, rowId: string, entryId: string) => {
     const entry = examCatalog.entries.find((item) => item.id === entryId);
     if (!entry) return;
+    const freshProc = loadSavedProctoringForForms(lang);
+    const exam = loadSavedExamScheduleForForms(lang);
+    setProctoringSource(freshProc);
     setState((prev) => {
       const isFirst = prev.absences.pages[0]?.id === pageId;
       let nextPages = prev.absences.pages.map((p) => {
@@ -2399,14 +2482,16 @@ export const ExamFormsManager: React.FC = () => {
           customized: isFirst ? p.customized : true,
           rows: p.rows.map((r) => {
             if (r.id !== rowId) return r;
-            const effectiveHall = r.sectorOrHall.trim() || p.sectorOrHall;
+            const effectiveHall = p.sectorOrHall.trim() || r.sectorOrHall.trim();
             const lookupDate = entry.date || r.examDate;
             const resolvedProctor =
               effectiveHall && lookupDate
                 ? resolveProctorsForSectorAndDate(
-                    proctoringSource,
+                    freshProc,
                     lookupDate,
-                    effectiveHall
+                    effectiveHall,
+                    ' / ',
+                    exam
                   )
                 : '';
             return {
@@ -2470,7 +2555,7 @@ export const ExamFormsManager: React.FC = () => {
         ? resolveSubjectForDateAndGrade(exam, examDate, gradeName)
         : '';
       const sectorProctor = examDate
-        ? resolveProctorsForSectorAndDate(proc, examDate, hallName)
+        ? resolveProctorsForSectorAndDate(proc, examDate, hallName, ' / ', exam)
         : '';
       return {
         id: makeId('sa'),
@@ -2723,6 +2808,7 @@ export const ExamFormsManager: React.FC = () => {
 
   const handleAutoCompleteAbsences = () => {
     const proc = loadSavedProctoringForForms(lang);
+    const exam = loadSavedExamScheduleForForms(lang);
     setProctoringSource(proc);
     setExamCatalog(extractExamScheduleCatalog(lang));
     setState((prev) => {
@@ -2733,7 +2819,11 @@ export const ExamFormsManager: React.FC = () => {
         prev.absences.printAllPages || p.id === prev.absences.activePageId
           ? {
               ...p,
-              rows: autoCompleteAbsenceRows(p.rows, prev.absences.hallGrades),
+              rows: autoCompleteAbsenceRows(p.rows, prev.absences.hallGrades, {
+                fallbackHall: p.sectorOrHall,
+                exam,
+                proctoring: proc,
+              }),
             }
           : p
       );
@@ -2762,7 +2852,8 @@ export const ExamFormsManager: React.FC = () => {
     value: string
   ) => {
     const exam = loadSavedExamScheduleForForms(lang);
-    const proc = proctoringSource;
+    const proc = loadSavedProctoringForForms(lang);
+    setProctoringSource(proc);
 
     setState((prev) => {
       const isFirst = prev.absences.pages[0]?.id === pageId;
@@ -2774,6 +2865,7 @@ export const ExamFormsManager: React.FC = () => {
           rows: p.rows.map((r) => {
             if (r.id !== rowId) return r;
             const updated: SectorAbsenceRow = { ...r, [field]: value };
+            const effectiveHall = updated.sectorOrHall.trim() || p.sectorOrHall.trim();
 
             if (field === 'sectorOrHall') {
               const hallGrades = getGradesForHall(value, prev.absences.hallGrades, proc);
@@ -2803,7 +2895,9 @@ export const ExamFormsManager: React.FC = () => {
                 const matchedProctor = resolveProctorsForSectorAndDate(
                   proc,
                   updated.examDate,
-                  value
+                  value,
+                  ' / ',
+                  exam
                 );
                 if (matchedProctor) {
                   updated.sectorProctor = matchedProctor;
@@ -2827,11 +2921,13 @@ export const ExamFormsManager: React.FC = () => {
                 );
                 if (matchedDate) {
                   updated.examDate = matchedDate;
-                  if (updated.sectorOrHall.trim() && !updated.sectorProctor.trim()) {
+                  if (effectiveHall) {
                     const matchedProctor = resolveProctorsForSectorAndDate(
                       proc,
                       matchedDate,
-                      updated.sectorOrHall
+                      effectiveHall,
+                      ' / ',
+                      exam
                     );
                     if (matchedProctor) updated.sectorProctor = matchedProctor;
                   }
@@ -2847,11 +2943,14 @@ export const ExamFormsManager: React.FC = () => {
                 if (!updated.examDate.trim()) {
                   updated.examDate = matchedDate;
                 }
-                if (updated.sectorOrHall.trim() && !updated.sectorProctor.trim()) {
+                const targetDate = updated.examDate.trim() || matchedDate;
+                if (effectiveHall && targetDate) {
                   const matchedProctor = resolveProctorsForSectorAndDate(
                     proc,
-                    updated.examDate.trim() || matchedDate,
-                    updated.sectorOrHall
+                    targetDate,
+                    effectiveHall,
+                    ' / ',
+                    exam
                   );
                   if (matchedProctor) updated.sectorProctor = matchedProctor;
                 }
@@ -2867,11 +2966,13 @@ export const ExamFormsManager: React.FC = () => {
                   updated.subject = matchedSubject;
                 }
               }
-              if (updated.sectorOrHall.trim()) {
+              if (effectiveHall) {
                 const matchedProctor = resolveProctorsForSectorAndDate(
                   proc,
                   value,
-                  updated.sectorOrHall
+                  effectiveHall,
+                  ' / ',
+                  exam
                 );
                 if (matchedProctor) {
                   updated.sectorProctor = matchedProctor;
@@ -5218,6 +5319,9 @@ export const ExamFormsManager: React.FC = () => {
                               value={activeHallDisplay}
                               onChange={(e) => {
                                 const nextHall = e.target.value;
+                                const freshProc = loadSavedProctoringForForms(lang);
+                                const exam = loadSavedExamScheduleForForms(lang);
+                                setProctoringSource(freshProc);
                                 setState((prev) => ({
                                   ...prev,
                                   absences: {
@@ -5232,9 +5336,11 @@ export const ExamFormsManager: React.FC = () => {
                                               sectorOrHall: nextHall,
                                               sectorProctor: r.examDate
                                                 ? resolveProctorsForSectorAndDate(
-                                                    proctoringSource,
+                                                    freshProc,
                                                     r.examDate,
-                                                    nextHall
+                                                    nextHall,
+                                                    ' / ',
+                                                    exam
                                                   ) || r.sectorProctor
                                                 : r.sectorProctor,
                                             })),

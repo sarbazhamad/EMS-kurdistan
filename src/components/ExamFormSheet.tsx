@@ -1,9 +1,11 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
 import {
   getExamFormMeta,
   getGradesForHall,
   getPresetFormPalette,
+  loadSavedExamScheduleForForms,
+  normalizeDateKey,
   resolveProctorsForDayAndSector,
   resolveProctorsForSectorAndDate,
 } from '../data/examFormsData';
@@ -369,6 +371,10 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
   const { lang, dir, isRtl, t, defaults, localizeText, formatNum } = useLanguage();
   const extra = SHEET_EXTRA_COPY[lang];
   const formMeta = getExamFormMeta(lang);
+  const examSchedule = useMemo(
+    () => loadSavedExamScheduleForForms(lang),
+    [lang, proctoring, state.activeForm, state.absences.pages, state.dailyHandover.pages]
+  );
 
   const { bodyFont: fontStack, headingFont } = resolveFontStacks(state.fontFamily, lang);
 
@@ -766,7 +772,9 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
                         page.date,
                         page.dayName,
                         idx,
-                        row.sector
+                        row.sector,
+                        '\n',
+                        examSchedule
                       )
                     : '');
                 const proctorLines = resolvedProctorRaw
@@ -1069,11 +1077,7 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
           </div>
 
           {(() => {
-            const normRowDate = (raw: string) =>
-              raw
-                .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
-                .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
-                .trim();
+            const normRowDate = (raw: string) => normalizeDateKey(raw);
 
             const dateSpans = page.rows.map((row, rIdx) => {
               const dKey = normRowDate(row.examDate);
@@ -1150,16 +1154,18 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
                     const groupProctorLines = Array.from(
                       new Set(
                         dayGroupRows.flatMap((gr) => {
-                          const grRawHall = gr.sectorOrHall.trim();
-                          const rawProc =
-                            gr.sectorProctor.trim() ||
-                            (proctoring && (grRawHall || rawHall || hallName) && gr.examDate.trim()
+                          const effectiveHall = rawHall || gr.sectorOrHall.trim() || hallName;
+                          const liveProc =
+                            proctoring && effectiveHall && gr.examDate.trim()
                               ? resolveProctorsForSectorAndDate(
                                   proctoring,
                                   gr.examDate,
-                                  grRawHall || rawHall || hallName
+                                  effectiveHall,
+                                  ' / ',
+                                  examSchedule
                                 )
-                              : '');
+                              : '';
+                          const rawProc = liveProc || gr.sectorProctor.trim();
                           return rawProc
                             .split(/\n|\s*\/\s*/)
                             .map((s) => s.trim())
@@ -1545,15 +1551,18 @@ export const ExamFormSheet: React.FC<ExamFormSheetProps> = React.memo(({ state, 
                   ? `${weekday} · ${formatKurdishDate(row.examDate, lang)}`
                   : formatKurdishDate(row.examDate, lang)
                 : '';
-              const rawProc =
-                row.sectorProctor.trim() ||
-                (proctoring && (row.sectorOrHall.trim() || rawHall || hallName) && row.examDate.trim()
+              const effectiveHall = rawHall || row.sectorOrHall.trim() || hallName;
+              const liveProc =
+                proctoring && effectiveHall && row.examDate.trim()
                   ? resolveProctorsForSectorAndDate(
                       proctoring,
                       row.examDate,
-                      row.sectorOrHall.trim() || rawHall || hallName
+                      effectiveHall,
+                      ' / ',
+                      examSchedule
                     )
-                  : '');
+                  : '';
+              const rawProc = liveProc || row.sectorProctor.trim();
 
               return (
                 <tr

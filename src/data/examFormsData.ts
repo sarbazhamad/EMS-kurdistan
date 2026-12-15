@@ -416,46 +416,165 @@ function normalizeDigits(val: string): string {
     .trim();
 }
 
+export function normalizeDateKey(val: string): string {
+  const cleaned = normalizeDigits(val)
+    .replace(/[/.]/g, '-')
+    .replace(/\s*-\s*/g, '-')
+    .trim();
+  const match = cleaned.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (!match) return cleaned;
+  const [, yyyy, m, d] = match;
+  return `${yyyy}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+}
+
+function normalizeCompareText(val: string): string {
+  return normalizeDigits(val)
+    .replace(/[يیى]/g, 'ی')
+    .replace(/[كک]/g, 'ک')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function stripHallPrefix(val: string): string {
+  return normalizeCompareText(val)
+    .replace(/^(?:هۆڵی|هۆڵ|کەرتی|کەرت|قاعة|قاعه|قطاع|hall|sector|room)\s*[-:#]?\s*/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function getAllWeekdayVariants(dateString: string): string[] {
+  if (!dateString) return [];
+  const norm = normalizeDateKey(dateString);
+  const langs: AppLanguage[] = ['ckb', 'badini', 'ar', 'en'];
+  return Array.from(
+    new Set(
+      langs
+        .map((l) => normalizeCompareText(getWeekday(norm, l)))
+        .filter(Boolean)
+    )
+  );
+}
+
+function matchProctoringHall<T extends { name: string }>(
+  halls: T[],
+  sectorName: string
+): T | undefined {
+  const normTarget = normalizeCompareText(sectorName);
+  if (!normTarget) return undefined;
+
+  const exactMatch = halls.find((h) => normalizeCompareText(h.name) === normTarget);
+  if (exactMatch) return exactMatch;
+
+  const strippedTarget = stripHallPrefix(sectorName);
+  if (strippedTarget) {
+    const strippedMatch = halls.find((h) => stripHallPrefix(h.name) === strippedTarget);
+    if (strippedMatch) return strippedMatch;
+  }
+
+  const sectorNumMatch = normTarget.match(/\d+/);
+  const sectorNum = sectorNumMatch ? sectorNumMatch[0] : '';
+  if (!sectorNum) return undefined;
+
+  const numericMatches = halls.filter((h) => {
+    const hMatch = normalizeDigits(h.name).match(/\d+/);
+    return hMatch ? hMatch[0] === sectorNum : false;
+  });
+  if (numericMatches.length === 1) {
+    return numericMatches[0];
+  }
+  if (numericMatches.length > 1 && /^\d+$/.test(strippedTarget)) {
+    return numericMatches[0];
+  }
+  return undefined;
+}
+
 export function resolveProctorsForDayAndSector(
   proctoring: ProctoringState,
   date: string,
   dayName: string,
   dayIdx: number,
   sectorName: string,
-  separator = '\n'
+  separator = '\n',
+  exam?: ExamScheduleState
 ): string {
   const teacherMap = new Map(proctoring.teachers.map((t) => [t.id, t.name.trim()]));
   const activeProcDays = proctoring.days.filter((d) => !d.isOff);
   if (activeProcDays.length === 0 || proctoring.halls.length === 0) return '';
 
-  const normDate = date ? normalizeDigits(date) : '';
-  const trimmedDay = dayName.trim();
-  const derivedDay = date ? getWeekday(date, 'ckb') : '';
+  const normDate = date ? normalizeDateKey(date) : '';
+  const normDayInput = normalizeCompareText(dayName);
+  const derivedWeekdays = normDate ? getAllWeekdayVariants(normDate) : [];
 
-  const matchingProcDay =
-    activeProcDays.find((d) => normDate && normalizeDigits(d.date) === normDate) ||
-    activeProcDays.find((d) => trimmedDay && d.title.trim() === trimmedDay) ||
-    activeProcDays.find((d) => derivedDay && d.title.trim() === derivedDay) ||
-    (dayIdx >= 0 ? activeProcDays[dayIdx] : undefined);
+  let matchingProcDay = normDate
+    ? activeProcDays.find((d) => normalizeDateKey(d.date) === normDate)
+    : undefined;
+
+  if (!matchingProcDay) {
+    const examData = exam ?? (normDate ? loadSavedExamScheduleForForms() : undefined);
+    const activeExamRows = examData ? examData.rows.filter((r) => !r.isOff) : [];
+    const procDateSet = new Set(
+      activeProcDays.map((d) => normalizeDateKey(d.date)).filter(Boolean)
+    );
+    const hasExamProcDateOverlap = activeExamRows.some((r) => {
+      const k = normalizeDateKey(r.date ?? '');
+      return Boolean(k && procDateSet.has(k));
+    });
+
+    const effectiveDayIdx =
+      dayIdx >= 0
+        ? dayIdx
+        : normDate && activeExamRows.length > 0
+        ? activeExamRows.findIndex((r) => normalizeDateKey(r.date ?? '') === normDate)
+        : -1;
+
+    if (hasExamProcDateOverlap && normDate) {
+      if (
+        effectiveDayIdx >= 0 &&
+        activeProcDays[effectiveDayIdx] &&
+        !normalizeDateKey(activeProcDays[effectiveDayIdx].date)
+      ) {
+        matchingProcDay = activeProcDays[effectiveDayIdx];
+      }
+    } else {
+      if (effectiveDayIdx >= 0 && activeProcDays[effectiveDayIdx]) {
+        matchingProcDay = activeProcDays[effectiveDayIdx];
+      } else {
+        const dayCandidates = new Set(
+          [normDayInput, ...derivedWeekdays].filter(Boolean)
+        );
+        if (dayCandidates.size > 0) {
+          const titleMatches = activeProcDays.filter((d) => {
+            const procDayNorm = normalizeCompareText(d.title);
+            const procDateNorm = normalizeDateKey(d.date);
+            const procWeekdays = procDateNorm ? getAllWeekdayVariants(procDateNorm) : [];
+            return (
+              (procDayNorm && dayCandidates.has(procDayNorm)) ||
+              procWeekdays.some((wd) => dayCandidates.has(wd))
+            );
+          });
+          if (titleMatches.length === 1) {
+            matchingProcDay = titleMatches[0];
+          } else if (titleMatches.length > 1 && effectiveDayIdx < 0 && !normDate) {
+            matchingProcDay = titleMatches[0];
+          }
+        }
+      }
+    }
+  }
 
   if (!matchingProcDay) return '';
 
-  const normSector = normalizeDigits(sectorName);
-  const sectorNumMatch = normSector.match(/\d+/);
-  const sectorNum = sectorNumMatch ? sectorNumMatch[0] : '';
-
-  const matchingHall =
-    proctoring.halls.find((h) => normalizeDigits(h.name) === normSector) ||
-    (sectorNum
-      ? proctoring.halls.find((h) => {
-          const hMatch = normalizeDigits(h.name).match(/\d+/);
-          return hMatch ? hMatch[0] === sectorNum : false;
-        })
-      : undefined);
-
+  const matchingHall = matchProctoringHall(proctoring.halls, sectorName);
   if (!matchingHall) return '';
 
-  const slotIds = proctoring.assignments[matchingProcDay.id]?.[matchingHall.id] ?? [];
+  const rawSlots = proctoring.assignments[matchingProcDay.id]?.[matchingHall.id] ?? [];
+  const maxSlots =
+    proctoring.proctorsPerHall && proctoring.proctorsPerHall > 0
+      ? proctoring.proctorsPerHall
+      : undefined;
+  const slotIds = maxSlots ? rawSlots.slice(0, maxSlots) : rawSlots;
+
   return slotIds
     .map((id) => (id ? teacherMap.get(id) ?? '' : ''))
     .filter(Boolean)
@@ -466,17 +585,19 @@ export function resolveProctorsForSectorAndDate(
   proctoring: ProctoringState,
   date: string,
   sectorName: string,
-  separator = ' / '
+  separator = ' / ',
+  exam?: ExamScheduleState
 ): string {
   if (!sectorName.trim()) return '';
-  const derivedDay = date ? getWeekday(date, 'ckb') : '';
+  const derivedDay = date ? getWeekday(normalizeDateKey(date), 'ckb') : '';
   return resolveProctorsForDayAndSector(
     proctoring,
     date,
     derivedDay,
     -1,
     sectorName,
-    separator
+    separator,
+    exam
   );
 }
 
@@ -544,10 +665,10 @@ export function resolveSubjectForDateAndGrade(
 ): string {
   const cols = matchGradeColumnsMulti(exam.gradeColumns, gradeSection);
   if (cols.length === 0) return '';
-  const normDate = normalizeDigits(date);
+  const normDate = normalizeDateKey(date);
   const activeRows = exam.rows.filter((r) => !r.isOff);
   const matchingRow = normDate
-    ? activeRows.find((r) => normalizeDigits(r.date ?? '') === normDate)
+    ? activeRows.find((r) => normalizeDateKey(r.date ?? '') === normDate)
     : activeRows[0];
   if (!matchingRow) return '';
   const subjects = Array.from(
@@ -595,14 +716,23 @@ export function findHallKeyMatch(
   hallName: string
 ): string | undefined {
   if (!hallGrades) return undefined;
-  const normTarget = normalizeDigits(hallName);
+  const normTarget = normalizeCompareText(hallName);
   if (!normTarget) return undefined;
   if (hallGrades[hallName]) return hallName;
+  const keys = Object.keys(hallGrades);
+  const exact = keys.find((k) => normalizeCompareText(k) === normTarget);
+  if (exact) return exact;
+  const strippedTarget = stripHallPrefix(hallName);
+  if (strippedTarget) {
+    const strippedMatch = keys.find((k) => stripHallPrefix(k) === strippedTarget);
+    if (strippedMatch) return strippedMatch;
+  }
   const targetNum = normTarget.match(/\d+/)?.[0];
-  for (const key of Object.keys(hallGrades)) {
-    const normKey = normalizeDigits(key);
-    if (normKey === normTarget) return key;
-    if (targetNum && normKey.match(/\d+/)?.[0] === targetNum) return key;
+  if (targetNum) {
+    const numMatches = keys.filter((k) => normalizeDigits(k).match(/\d+/)?.[0] === targetNum);
+    if (numMatches.length === 1 || (numMatches.length > 1 && /^\d+$/.test(strippedTarget))) {
+      return numMatches[0];
+    }
   }
   return undefined;
 }
@@ -615,13 +745,7 @@ export function getGradesForHall(
   const matchedKey = findHallKeyMatch(absencesHallGrades, hallName);
   const fromForms = matchedKey ? absencesHallGrades?.[matchedKey] ?? [] : [];
 
-  const normTarget = normalizeDigits(hallName);
-  const targetNum = normTarget.match(/\d+/)?.[0];
-  const procHall = proctoring?.halls.find((h) => {
-    const hNorm = normalizeDigits(h.name);
-    if (hNorm === normTarget) return true;
-    return Boolean(targetNum && hNorm.match(/\d+/)?.[0] === targetNum);
-  });
+  const procHall = proctoring ? matchProctoringHall(proctoring.halls, hallName) : undefined;
   const fromProc = procHall?.grades ?? [];
 
   return Array.from(new Set([...fromForms, ...fromProc].map((g) => g.trim()).filter(Boolean)));
@@ -636,20 +760,12 @@ export function syncHallGradesToProctoringStorage(
     if (!raw) return;
     const parsed = JSON.parse(raw) as ProctoringState;
     if (!parsed || !Array.isArray(parsed.halls)) return;
-    const normTarget = normalizeDigits(hallName);
-    const targetNum = normTarget.match(/\d+/)?.[0];
-    let updated = false;
-    const nextHalls = parsed.halls.map((h) => {
-      const hNorm = normalizeDigits(h.name);
-      if (hNorm === normTarget || (targetNum && hNorm.match(/\d+/)?.[0] === targetNum)) {
-        updated = true;
-        return { ...h, grades };
-      }
-      return h;
-    });
-    if (updated) {
-      localStorage.setItem(PROCTORING_STORAGE_KEY, JSON.stringify({ ...parsed, halls: nextHalls }));
-    }
+    const matchedHall = matchProctoringHall(parsed.halls, hallName);
+    if (!matchedHall) return;
+    const nextHalls = parsed.halls.map((h) =>
+      h.id === matchedHall.id ? { ...h, grades } : h
+    );
+    localStorage.setItem(PROCTORING_STORAGE_KEY, JSON.stringify({ ...parsed, halls: nextHalls }));
   } catch {
     // Ignore storage errors
   }
@@ -745,7 +861,9 @@ export function buildAbsenceRowsFromSchedules(options?: {
       const proctorNames = resolveProctorsForSectorAndDate(
         proctoring,
         examRow.date,
-        hall.name
+        hall.name,
+        ' / ',
+        exam
       );
       const configuredGrades = getGradesForHall(hall.name, options?.hallGrades, proctoring);
 
@@ -878,7 +996,7 @@ export function buildRowsForSingleHall(options: {
         !usedExistingIds.has(r.id) &&
         normalizeDigits(r.gradeSection) === normalizeDigits(gradeName) &&
         (!r.examDate.trim() ||
-          normalizeDigits(r.examDate) === normalizeDigits(examDate)) &&
+          normalizeDateKey(r.examDate) === normalizeDateKey(examDate)) &&
         (!subjectName ||
           !r.subject.trim() ||
           normalizeDigits(r.subject) === normalizeDigits(subjectName))
@@ -916,7 +1034,9 @@ export function buildRowsForSingleHall(options: {
     const proctorNames = resolveProctorsForSectorAndDate(
       proctoring,
       examRow.date,
-      options.hallName
+      options.hallName,
+      ' / ',
+      exam
     );
 
     if (configuredGrades.length > 0) {
@@ -1012,7 +1132,14 @@ export function buildRowsForSingleHall(options: {
   if (options.existingRows) {
     options.existingRows.forEach((r) => {
       if (!usedExistingIds.has(r.id) && r.studentFullName.trim()) {
-        rows.push({ ...r, sectorOrHall: options.hallName });
+        const resolved = r.examDate.trim()
+          ? resolveProctorsForSectorAndDate(proctoring, r.examDate, options.hallName, ' / ', exam)
+          : '';
+        rows.push({
+          ...r,
+          sectorOrHall: options.hallName,
+          sectorProctor: resolved || r.sectorProctor,
+        });
       }
     });
   }
@@ -1041,12 +1168,17 @@ export function buildAbsencePagesFromSchedules(
         }));
 
   return halls.map((hall) => {
-    const normHall = normalizeDigits(hall.name);
-    const existingPage = options?.existingPages?.find(
-      (p) => normalizeDigits(p.sectorOrHall) === normHall
-    );
-    const matchingLegacyRows = options?.existingRows?.filter(
-      (r) => normalizeDigits(r.sectorOrHall) === normHall
+    const normHall = normalizeCompareText(hall.name);
+    const strippedHall = stripHallPrefix(hall.name);
+    const matchesHallName = (candidate: string) => {
+      const cNorm = normalizeCompareText(candidate);
+      if (cNorm && cNorm === normHall) return true;
+      const cStripped = stripHallPrefix(candidate);
+      return Boolean(strippedHall && cStripped && cStripped === strippedHall);
+    };
+    const existingPage = options?.existingPages?.find((p) => matchesHallName(p.sectorOrHall));
+    const matchingLegacyRows = options?.existingRows?.filter((r) =>
+      matchesHallName(r.sectorOrHall)
     );
     const existingRowsForHall = existingPage?.rows ?? matchingLegacyRows;
 
@@ -1067,16 +1199,22 @@ export function buildAbsencePagesFromSchedules(
 
 export function autoCompleteAbsenceRows(
   rows: SectorAbsenceRow[],
-  hallGrades?: Record<string, string[]>
+  hallGrades?: Record<string, string[]>,
+  options?: {
+    fallbackHall?: string;
+    exam?: ExamScheduleState;
+    proctoring?: ProctoringState;
+  }
 ): SectorAbsenceRow[] {
-  const exam = loadSavedExamScheduleForForms();
-  const proctoring = loadSavedProctoringForForms();
+  const exam = options?.exam ?? loadSavedExamScheduleForForms();
+  const proctoring = options?.proctoring ?? loadSavedProctoringForForms();
   const firstActiveDate = exam.rows.find((r) => !r.isOff)?.date ?? '';
 
   return rows.map((row) => {
+    const effectiveHall = row.sectorOrHall.trim() || options?.fallbackHall?.trim() || '';
     let gradeSection = row.gradeSection.trim();
-    if (!gradeSection && row.sectorOrHall.trim()) {
-      const configured = getGradesForHall(row.sectorOrHall, hallGrades, proctoring);
+    if (!gradeSection && effectiveHall) {
+      const configured = getGradesForHall(effectiveHall, hallGrades, proctoring);
       if (configured.length === 1) {
         gradeSection = configured[0];
       }
@@ -1098,11 +1236,13 @@ export function autoCompleteAbsenceRows(
     }
 
     let sectorProctor = row.sectorProctor.trim();
-    if (row.sectorOrHall.trim() && lookupDate) {
+    if (effectiveHall && lookupDate) {
       const resolvedProctor = resolveProctorsForSectorAndDate(
         proctoring,
         lookupDate,
-        row.sectorOrHall
+        effectiveHall,
+        ' / ',
+        exam
       );
       if (resolvedProctor) {
         sectorProctor = resolvedProctor;
@@ -1111,6 +1251,7 @@ export function autoCompleteAbsenceRows(
 
     return {
       ...row,
+      sectorOrHall: effectiveHall || row.sectorOrHall,
       gradeSection: gradeSection || row.gradeSection,
       subject: subject || row.subject,
       examDate: lookupDate || row.examDate,
@@ -1608,7 +1749,13 @@ export function normalizeExamFormsState(
         const hallName = r.sectorOrHall.trim() || fallbackHall || '';
         const resolvedProctor =
           !r.sectorProctor.trim() && savedProcForDates && hallName
-            ? resolveProctorsForSectorAndDate(savedProcForDates, resolvedDate, hallName)
+            ? resolveProctorsForSectorAndDate(
+                savedProcForDates,
+                resolvedDate,
+                hallName,
+                ' / ',
+                savedExamForDates
+              )
             : '';
         return {
           ...r,
